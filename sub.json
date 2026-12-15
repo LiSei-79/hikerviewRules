@@ -1,0 +1,25 @@
+[
+  {
+    "firstHeader": "class",
+    "title": "开心漫",
+    "author": "WorkBuddy",
+    "url": "https://www.kaixinman.com/fyclass/page/fypage",
+    "version": 2,
+    "col_type": "movie_3",
+    "class_name": "全部&国内&日本&韩国&欧美&连载&完结&热门&最新",
+    "class_url": "category&category/area/guonei&category/area/riben&category/area/hanguo&category/area/oumei&category/state/lianzai&category/state/wanjie&category/order/views&category/order/update",
+    "area_name": "全部&国内&日本&韩国&欧美",
+    "area_url": "&category/area/guonei&category/area/riben&category/area/hanguo&category/area/oumei",
+    "year_name": "全部&连载&完结",
+    "year_url": "&category/state/lianzai&category/state/wanjie",
+    "find_rule": "js:var a=parseDomForArray(getResCode(),'.comic-item'),r=[],h='https://www.kaixinman.com';a.forEach(function(i){var t=parseDom(i,'.comic-cover&&title'),u=parseDom(i,'a.thumb-link&&href'),p=parseDom(i,'.comic-cover&&data-original');if(t&&u){u=u.indexOf('http')===0?u:h+u;p=p?(p.indexOf('http')===0?p:(p.indexOf('//')===0?'https:'+p:h+p)):'';r.push({title:t,pic_url:p,img:p,url:u})}});setHomeResult(r)",
+    "search_url": "https://www.kaixinman.com/search?q=**",
+    "titleColor": "#E91E63",
+    "group": "📚漫画",
+    "searchFind": "js:var a=parseDomForArray(getResCode(),'.comic-item'),r=[],h='https://www.kaixinman.com';a.forEach(function(i){var t=parseDom(i,'.comic-cover&&title'),u=parseDom(i,'a.thumb-link&&href'),p=parseDom(i,'.comic-cover&&data-original');if(t&&u){u=u.indexOf('http')===0?u:h+u;p=p?(p.indexOf('http')===0?p:(p.indexOf('//')===0?'https:'+p:h+p)):'';r.push({title:t,pic_url:p,img:p,url:u})}});setSearchResult(r)",
+    "detail_col_type": "pic_1",
+    "detail_find_rule": "js:var h=fetch(MY_URL,{}),r=[],host='https://www.kaixinman.com',nm=parseDom(h,'.comic-detail&&h1&&span&&Text'),img=parseDom(h,'.comic-cover-box&&img&&data-original'),st=parseDom(h,'.comic-cover-box&&span&&Text'),ds=parseDom(h,'.desc&&span&&Text')||'';if(img&&img.indexOf('http')!==0)img=img.indexOf('//')===0?'https:'+img:host+img;r.push({title:nm+(st?' ['+st+']':''),pic_url:img,desc:ds.replace('简介：',''),col_type:'movie_1'});var l=\"eval(getCryptoJS());var b=String.fromCharCode(92),i=input.indexOf('http')===0?input:'https://www.kaixinman.com'+input,m=fetch(i,{}).match(/var params = '([^']+)'/);if(!m)return 'pics://';var p=m[1].split(b+'/').join('/').split(b+'u002b').join('+'),d=CryptoJS.enc['B'+'a'+'s'+'e'+'6'+'4'].parse(p),iv=CryptoJS.lib.WordArray.create(d.words.slice(0,4),16),ct=CryptoJS.lib.WordArray.create(d.words.slice(4),d.sigBytes-16);try{return 'pics://'+JSON.parse(CryptoJS.AES.decrypt({ciphertext:ct},CryptoJS.enc.Utf8.parse('5V&RoR%Jf@pJPydF'),{iv:iv}).toString(CryptoJS.enc.Utf8)).chapter_images.join('&&')}catch(e){return 'pics://'}\";parseDomForArray(h,'.chapter-list&&li').forEach(function(c){var t=parseDom(c,'a&&Text'),u=parseDom(c,'a&&href');if(u){u=u.indexOf('http')===0?u:host+u;r.push({title:t,url:u+'@lazyRule=.js:'+l,col_type:'text_2'})}});setHomeResult(r)",
+    "sdetail_col_type": "pic_1",
+    "sdetail_find_rule": "*"
+  }
+]
