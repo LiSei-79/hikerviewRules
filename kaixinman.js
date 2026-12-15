@@ -19,22 +19,22 @@ var kxListHtml = _ => {
     return html;
 };
 
-// 列表解析（首页/分类/搜索共用）
+// 列表解析（首页/分类/搜索共用）—— 纯正则遍历所有 comic-item，不依赖 pdfa/pdfh
 var kxListParse = _ => {
     const d = [];
-    const html = kxListHtml();
-    const list = pdfa(html, '.comic-item');
-    list.forEach(item => {
-        // title 属性=漫画名，Text 取不到时回退；pd 第三个参数自动补全链接
-        let title = pdfh(item, '.comic-info&&h4&&a&&title')
-                 || pd(item, '.comic-info&&h4&&a&&title')
-                 || pdfh(item, '.comic-cover&&title')
-                 || pdfh(item, '.comic-info&&h4&&a&&Text');
-        let url = pd(item, '.comic-info&&h4&&a&&href', KX_HOST)
-               || pd(item, '.thumb-link&&href', KX_HOST);
-        let pic = pdfh(item, '.comic-cover&&data-original')
-               || pdfh(item, '.comic-cover&&src');
-        if (url && url.indexOf('http') !== 0) url = KX_HOST + url;
+    const html = String(kxListHtml() || '');
+    // 严格匹配每个 <div class="comic-item">...</div></div></li> 块
+    const blocks = html.match(/<div class="comic-item">([\s\S]*?)<\/div>\s*<\/div>\s*<\/li>/g) || [];
+    const pick = (s, re) => { const m = re.exec(s); return m ? m[1].trim() : ''; };
+    blocks.forEach(block => {
+        const title = pick(block, /<div class="comic-info">[\s\S]*?<h4[^>]*>\s*<a[^>]*title="([^"]+)"/)
+                   || pick(block, /class="comic-cover[^"]*"[^>]*title="([^"]+)"/);
+        let url = pick(block, /<div class="comic-info">[\s\S]*?<h4[^>]*>\s*<a[^>]*href="([^"]+)"/)
+               || pick(block, /class="thumb-link"[^>]*href="([^"]+)"/);
+        let pic = pick(block, /class="comic-cover[^"]*"[^>]*data-original="([^"]+)"/)
+               || pick(block, /class="comic-cover[^"]*"[^>]*src="([^"]+)"/);
+        const desc = pick(block, /<p[^>]*>([\s\S]*?)<\/p>/).replace(/<[^>]+>/g, '').trim();
+        if (url && url.indexOf('http') !== 0) url = url.indexOf('//') === 0 ? 'https:' + url : KX_HOST + url;
         if (pic && pic.indexOf('http') !== 0) pic = pic.indexOf('//') === 0 ? 'https:' + pic : KX_HOST + pic;
         if (title && url) {
             d.push({
@@ -43,7 +43,7 @@ var kxListParse = _ => {
                 pic_url: pic || '',
                 img: pic || '',
                 col_type: 'movie_3',
-                desc: pdfh(item, '.comic-info&&p&&Text') || '',
+                desc: desc || '',
             });
         }
     });
