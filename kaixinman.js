@@ -19,12 +19,13 @@ var kxListHtml = _ => {
     return html;
 };
 
-// 列表解析（首页/分类/搜索共用）—— 纯正则遍历所有 comic-item，不依赖 pdfa/pdfh
+// 列表解析（首页/分类/搜索共用）—— 按 <li> 边界切块 + 链接去重，彻底避免重复
 var kxListParse = _ => {
     const d = [];
+    const seen = {};
     const html = String(kxListHtml() || '');
-    // 严格匹配每个 <div class="comic-item">...</div></div></li> 块
-    const blocks = html.match(/<div class="comic-item">([\s\S]*?)<\/div>\s*<\/div>\s*<\/li>/g) || [];
+    // 每个漫画恰好包在一个 <li class="col-md-6 ..."> 里，用 li 边界切分最稳
+    const blocks = html.match(/<li[^>]*>\s*<div class="comic-item">[\s\S]*?<\/li>/g) || [];
     const pick = (s, re) => { const m = re.exec(s); return m ? m[1].trim() : ''; };
     blocks.forEach(block => {
         const title = pick(block, /<div class="comic-info">[\s\S]*?<h4[^>]*>\s*<a[^>]*title="([^"]+)"/)
@@ -36,7 +37,9 @@ var kxListParse = _ => {
         const desc = pick(block, /<p[^>]*>([\s\S]*?)<\/p>/).replace(/<[^>]+>/g, '').trim();
         if (url && url.indexOf('http') !== 0) url = url.indexOf('//') === 0 ? 'https:' + url : KX_HOST + url;
         if (pic && pic.indexOf('http') !== 0) pic = pic.indexOf('//') === 0 ? 'https:' + pic : KX_HOST + pic;
-        if (title && url) {
+        // 按 url 去重：即使分页重叠或块边界异常，同一本漫画只保留第一条
+        if (title && url && !seen[url]) {
+            seen[url] = 1;
             d.push({
                 title: title,
                 url: url,
