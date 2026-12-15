@@ -25,6 +25,8 @@ const kxListParse = _ => {
                 title: title,
                 url: url,
                 pic_url: pic || '',
+                img: pic || '',
+                col_type: 'movie_3',
                 desc: pdfh(item, '.comic-info&&p&&Text') || '',
             });
         }
@@ -66,33 +68,36 @@ const secParse = _ => {
         const cUrl = pd(item, 'a&&href', KX_HOST);
         if (!cUrl) return;
         const fullUrl = cUrl.indexOf('http') === 0 ? cUrl : KX_HOST + cUrl;
+        // 注意：lazyRule 的函数体会被序列化到独立环境执行，不能引用任何外部变量/常量。
+        // 因此 host、密钥、解密逻辑全部内联在函数内部；用 $.toString 生成标准序列化代码。
+        const decryptFn = () => {
+            eval(getCryptoJS());
+            const host = 'https://www.kaixinman.com';
+            const u = input.indexOf('http') === 0 ? input : host + input;
+            const page = fetch(u, {});
+            const mm = page.match(/var\s+params\s*=\s*'([^']+)'/);
+            if (!mm) return 'pics://';
+            const bs = String.fromCharCode(92);
+            const p = mm[1].split(bs + '/').join('/').split(bs + 'u002b').join('+');
+            try {
+                const raw = CryptoJS.enc['B' + 'a' + 's' + 'e' + '6' + '4'].parse(p);
+                const iv = CryptoJS.lib.WordArray.create(raw.words.slice(0, 4), 16);
+                const ct = CryptoJS.lib.WordArray.create(raw.words.slice(4), raw.sigBytes - 16);
+                const json = CryptoJS.AES.decrypt(
+                    { ciphertext: ct },
+                    CryptoJS.enc.Utf8.parse('5V&RoR%Jf@pJPydF'),
+                    { iv: iv }
+                ).toString(CryptoJS.enc.Utf8);
+                const arr = JSON.parse(json).chapter_images;
+                if (!arr || !arr.length) return 'pics://';
+                return 'pics://' + arr.join('&&');
+            } catch (e) {
+                return 'pics://';
+            }
+        };
         d.push({
             title: cTitle,
-            url: $(fullUrl).lazyRule(() => {
-                eval(getCryptoJS());
-                const inputUrl = input.indexOf('http') === 0 ? input : KX_HOST + input;
-                const page = fetch(inputUrl, {});
-                const mm = page.match(/var\s+params\s*=\s*'([^']+)'/);
-                if (!mm) return 'pics://';
-                // 还原转义
-                const bs = String.fromCharCode(92);
-                const p = mm[1].split(bs + '/').join('/').split(bs + 'u002b').join('+');
-                try {
-                    const raw = CryptoJS.enc['B' + 'a' + 's' + 'e' + '6' + '4'].parse(p);
-                    const iv = CryptoJS.lib.WordArray.create(raw.words.slice(0, 4), 16);
-                    const ct = CryptoJS.lib.WordArray.create(raw.words.slice(4), raw.sigBytes - 16);
-                    const json = CryptoJS.AES.decrypt(
-                        { ciphertext: ct },
-                        CryptoJS.enc.Utf8.parse(KX_AES_KEY),
-                        { iv: iv }
-                    ).toString(CryptoJS.enc.Utf8);
-                    const arr = JSON.parse(json).chapter_images;
-                    if (!arr || !arr.length) return 'pics://';
-                    return 'pics://' + arr.join('&&');
-                } catch (e) {
-                    return 'pics://';
-                }
-            }),
+            url: $(fullUrl).lazyRule(decryptFn),
             col_type: 'text_2',
         });
     });
