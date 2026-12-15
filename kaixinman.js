@@ -1,10 +1,10 @@
 // 开心漫 - 海阔视界新版规则 (pdfh/pdfa/setResult)
 // 元信息里 find_rule / searchFind / detail_find_rule 用 eval(fetch(本文件)) 调用下面三个函数
-const KX_HOST = 'https://www.kaixinman.com';
-const KX_AES_KEY = '5V&RoR%Jf@pJPydF';
+var KX_HOST = 'https://www.kaixinman.com';
+var KX_AES_KEY = '5V&RoR%Jf@pJPydF';
 
 // 取列表页 HTML：fypage 由海阔框架替换为真实页码，优先用框架已加载的当前页，避免重复请求
-const kxListHtml = _ => {
+var kxListHtml = _ => {
     let html = getResCode();
     if (html && String(html).indexOf('comic-item') >= 0) return html;
     // 兜底：框架未正确加载时自行拉取。firstPage 语法第一页用指定地址，否则 fypage 兜底为 1
@@ -20,7 +20,7 @@ const kxListHtml = _ => {
 };
 
 // 列表解析（首页/分类/搜索共用）
-const kxListParse = _ => {
+var kxListParse = _ => {
     const d = [];
     const html = kxListHtml();
     const list = pdfa(html, '.comic-item');
@@ -51,13 +51,13 @@ const kxListParse = _ => {
 };
 
 // 首页 / 分类
-const baseParse = _ => kxListParse();
+var baseParse = _ => kxListParse();
 
 // 搜索
-const searchParse = _ => kxListParse();
+var searchParse = _ => kxListParse();
 
 // 详情 + 章节目录
-const secParse = _ => {
+var secParse = _ => {
     const d = [];
     const html = getResCode();
     const name = pdfh(html, '.comic-cover-box&&.comic-cover&&title')
