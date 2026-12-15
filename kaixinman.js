@@ -3,19 +3,18 @@
 const KX_HOST = 'https://www.kaixinman.com';
 const KX_AES_KEY = '5V&RoR%Jf@pJPydF';
 
-// 取列表页 HTML：新版海阔用 ###页码 做分页，框架加载更多时递增该数字
+// 取列表页 HTML：fypage 由海阔框架替换为真实页码，优先用框架已加载的当前页，避免重复请求
 const kxListHtml = _ => {
+    let html = getResCode();
+    if (html && String(html).indexOf('comic-item') >= 0) return html;
+    // 兜底：框架未正确加载时用 MY_URL 自行拉取（fypage 兜底为 1）
     try {
-        const u = String(MY_URL || '');
-        const i = u.indexOf('###');
-        if (i > 0) {
-            const base = u.substring(0, i);
-            const page = parseInt(u.substring(i + 3), 10) || 1;
-            const target = page <= 1 ? base : base.replace(/\/$/, '') + '/page/' + page;
-            return fetch(target, {headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0 Mobile Safari/537.36'}});
+        const u = String(MY_URL || '').replace(/fypage/g, '1');
+        if (u.indexOf('http') === 0) {
+            return fetch(u, {headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0 Mobile Safari/537.36'}});
         }
     } catch (e) {}
-    return getResCode();
+    return html;
 };
 
 // 列表解析（首页/分类/搜索共用）
