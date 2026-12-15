@@ -3,10 +3,25 @@
 const KX_HOST = 'https://www.kaixinman.com';
 const KX_AES_KEY = '5V&RoR%Jf@pJPydF';
 
+// 取列表页 HTML：新版海阔用 ###页码 做分页，框架加载更多时递增该数字
+const kxListHtml = _ => {
+    try {
+        const u = String(MY_URL || '');
+        const i = u.indexOf('###');
+        if (i > 0) {
+            const base = u.substring(0, i);
+            const page = parseInt(u.substring(i + 3), 10) || 1;
+            const target = page <= 1 ? base : base.replace(/\/$/, '') + '/page/' + page;
+            return fetch(target, {headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0 Mobile Safari/537.36'}});
+        }
+    } catch (e) {}
+    return getResCode();
+};
+
 // 列表解析（首页/分类/搜索共用）
 const kxListParse = _ => {
     const d = [];
-    const html = getResCode();
+    const html = kxListHtml();
     const list = pdfa(html, '.comic-item');
     list.forEach(item => {
         // title 属性=漫画名，Text 取不到时回退；pd 第三个参数自动补全链接
