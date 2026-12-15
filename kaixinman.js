@@ -7,9 +7,11 @@ const KX_AES_KEY = '5V&RoR%Jf@pJPydF';
 const kxListHtml = _ => {
     let html = getResCode();
     if (html && String(html).indexOf('comic-item') >= 0) return html;
-    // 兜底：框架未正确加载时用 MY_URL 自行拉取（fypage 兜底为 1）
+    // 兜底：框架未正确加载时自行拉取。firstPage 语法第一页用指定地址，否则 fypage 兜底为 1
     try {
-        const u = String(MY_URL || '').replace(/fypage/g, '1');
+        let u = String(MY_URL || '');
+        const fp = u.match(/\[firstPage=([^\]]+)\]/);
+        u = fp ? fp[1] : u.replace(/fypage/g, '1');
         if (u.indexOf('http') === 0) {
             return fetch(u, {headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0 Mobile Safari/537.36'}});
         }
