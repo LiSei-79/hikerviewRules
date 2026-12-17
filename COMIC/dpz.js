@@ -18,16 +18,46 @@ var dpzListHtml = _ => {
     return html;
 };
 
-// 图片解密回调（供 $(url).image(fn) 生成 url@js= 链接）：回调内 input 为 InputStream，返回亦然
-// 站点 AES-128-CBC key=f5d965df75336270 iv=97b60394abc2fbe1；海阔内置 aesDecode 只需 key，解不出就原样返回
+// 图片解密回调（$(url).image(fn) 生成 url@headers={}@js=(...)()）：input 为 InputStream，返回必须是 InputStream
+// 站点 AES-128-CBC key=f5d965df75336270 iv=97b60394abc2fbe1（CryptoJS CBC + Pkcs7），key≠iv，
+// 所以内置 aesDecode('key',input) 无 IV 参数必然解出乱码 —— 这是上一版封面仍裂的根因。
+// 按官方示例用 JavaImporter + FileUtil.toBytes/toInputStream，解密用海阔内置 getCryptoJS()，
+// 出参前校验 JPEG/PNG 魔数，任何环节失败都原样返回 input（不比原来更差）。
+// ★ 此函数会被序列化到独立环境，禁止引用外部变量，禁止块级声明关键字，禁止 && （会破坏 pics:// 分割）。
 var dpzImgDecodeFn = _ => {
-    try {
-        if (typeof aesDecode === 'function') {
-            var out = aesDecode('f5d965df75336270', input);
-            if (out) return out;
-        }
-    } catch (e) {}
-    return input;
+    var dpzJi = new JavaImporter();
+    dpzJi.importPackage(Packages.com.example.hikerview.utils);
+    with (dpzJi) {
+        var dpzRaw = FileUtil.toBytes(input);
+        var dpzN = dpzRaw.length;
+        if (dpzN < 32) return input;
+        var dpzArr = [];
+        var dpzI = 0;
+        for (; dpzI < dpzN; dpzI++) dpzArr.push(dpzRaw[dpzI] & 255);
+        var dpzOut = [];
+        try {
+            eval(getCryptoJS());
+            var dpzCt = CryptoJS.lib.WordArray.create(dpzArr);
+            var dpzDec = CryptoJS.AES.decrypt({ciphertext: dpzCt},
+                CryptoJS.enc.Utf8.parse('f5d965df75336270'),
+                {iv: CryptoJS.enc.Utf8.parse('97b60394abc2fbe1'),
+                 mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7});
+            var dpzSig = dpzDec.sigBytes;
+            var dpzWords = dpzDec.words;
+            for (dpzI = 0; dpzI < dpzSig; dpzI++) {
+                dpzOut.push((dpzWords[dpzI >>> 2] >>> (24 - (dpzI % 4) * 8)) & 255);
+            }
+        } catch (e) { return input; }
+        var dpzHead = dpzOut[0] + ',' + dpzOut[1] + ',' + dpzOut[2] + ',' + dpzOut[3];
+        var dpzJpeg = dpzHead.indexOf('255,216,255') === 0;
+        var dpzPng = dpzHead.indexOf('137,80,78,71') === 0;
+        var dpzOk = dpzJpeg ? 1 : 0;
+        if (dpzPng) dpzOk = 1;
+        if (!dpzOk) return input;
+        var dpzBytes = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, dpzOut.length);
+        for (dpzI = 0; dpzI < dpzOut.length; dpzI++) dpzBytes[dpzI] = dpzOut[dpzI];
+        return FileUtil.toInputStream(dpzBytes);
+    }
 };
 
 // 详情页取全部明文 m3u8（data-config 里 \u0068ttps 与 \/ 是转义写法，需还原）
@@ -113,8 +143,8 @@ var dpzListParse = _ => {
         if (title) title = String(title).replace(/<[^>]+>/g, '').trim();
         if (url && url.indexOf('http') !== 0) url = url.indexOf('//') === 0 ? 'https:' + url : DPZ_HOST + (url.indexOf('/') === 0 ? url : '/' + url);
         if (pic && pic.indexOf('http') !== 0) pic = pic.indexOf('//') === 0 ? 'https:' + pic : DPZ_HOST + (pic.indexOf('/') === 0 ? pic : '/' + pic);
-        // 封面字节是 AES 加密的，挂 @js= 解密链接尝试还原；失败则原样返回不更差
-        var cover = pic ? $(pic).image(dpzImgDecodeFn) : '';
+        // 封面字节是 AES 加密的，挂 @js= 解密链接还原；回调源码压成单行，避免换行/标识截断
+        var cover = pic ? String($(pic).image(dpzImgDecodeFn)).replace(/\s*\n\s*/g, ' ') : '';
         if (title && url && !seen[url]) {
             seen[url] = 1;
             d.push({
