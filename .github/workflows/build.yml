@@ -33,7 +33,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # 同步远端，避免并发 push 导致 non-fast-forward
+          git pull --rebase origin main
+
+          # 基于最新 rules 重新生成，确保并发时内容一致
+          python merge_rules.py
           git add manifest.json
+
           if git diff --cached --quiet; then
             echo "manifest.json 无变化，跳过提交"
             exit 0
