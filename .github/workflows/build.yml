@@ -1,0 +1,57 @@
+name: Build manifest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rules/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Merge rules into manifest.json
+        run: python merge_rules.py
+
+      - name: Commit and push if changed
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "manifest.json 无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "chore: rebuild manifest.json [skip ci]"
+
+          # 优先用默认 GITHUB_TOKEN 推送
+          if git push origin HEAD:main; then
+            echo "使用 GITHUB_TOKEN 推送成功"
+            exit 0
+          fi
+
+          # 兜底：用 ACCESS_TOKEN（需仓库 Secret）
+          if [ -n "$ACCESS_TOKEN" ]; then
+            echo "GITHUB_TOKEN 推送失败，尝试 ACCESS_TOKEN"
+            git remote set-url origin "https://x-access-token:${ACCESS_TOKEN}@github.com/${{ github.repository }}.git"
+            git push origin HEAD:main
+          else
+            echo "推送失败且未配置 ACCESS_TOKEN，请在 Settings → Actions → General → Workflow permissions 设为 Read and write"
+            exit 1
+          fi
