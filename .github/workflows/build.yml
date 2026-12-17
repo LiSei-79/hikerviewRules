@@ -24,20 +24,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Merge rules into manifest.json
-        run: python merge_rules.py
-
-      - name: Commit and push if changed
+      - name: Rebuild manifest and push if changed
         env:
           ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # 同步远端，避免并发 push 导致 non-fast-forward
+          # 先同步远端（此时工作区干净），避免并发 push 导致 non-fast-forward
           git pull --rebase origin main
 
-          # 基于最新 rules 重新生成，确保并发时内容一致
+          # 基于最新 rules 重新生成 manifest
           python merge_rules.py
           git add manifest.json
 
