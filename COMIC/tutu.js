@@ -2,15 +2,19 @@
 // DedeCMS gb2312 站：列表卡片 li>a(img+span)；详情正文 class=tupian_img 分页 ID_N.html，图片明文直连 pic.tutu236.cc
 // 写真站无目录页：列表卡片点击直接 lazyRule 返回 pics:// 全图集
 var TU_HOST = 'https://www.tutu236.cc';
+// gb2312 站：fetch 默认 UTF-8 解码会乱码，请求头带 charset=GBK 让引擎按 GBK 解码响应
+var TU_HEADERS = {'User-Agent': 'Mozilla/5.0', 'content-type': 'text/html; charset=GBK'};
+// 乱码检测：U+FFFD 替换字符是 UTF-8 误解码 gb2312 字节的标志
+var tuIsGarbled = s => { return !s || String(s).indexOf('\ufffd') >= 0; };
 
-// 取列表 HTML：优先框架已加载的当前页，兜底自行 fetch
+// 取列表 HTML：优先框架已加载的当前页(未乱码)，否则自行 fetch 并按 GBK 解码
 var tuListHtml = _ => {
     var html = getResCode();
-    if (html && String(html).indexOf('tutu236.cc/a/') >= 0 && String(html).indexOf('<li><a') >= 0) return html;
+    if (!tuIsGarbled(html) && String(html).indexOf('<li><a') >= 0) return html;
     try {
         var u = String(MY_URL || '');
         if (u.indexOf('http') === 0) {
-            return fetch(u, {headers: {'User-Agent': 'Mozilla/5.0'}});
+            return fetch(u, {headers: TU_HEADERS});
         }
     } catch (e) {}
     return html;
@@ -21,7 +25,7 @@ var tuGalleryFn = _ => {
     var base = String(input || '');
     try {
         var host = 'https://www.tutu236.cc';
-        var firstHtml = String(fetch(base, {headers: {'User-Agent': 'Mozilla/5.0'}}));
+        var firstHtml = String(fetch(base, {headers: {'User-Agent': 'Mozilla/5.0', 'content-type': 'text/html; charset=GBK'}}));
         var imgs = [];
         var seen = {};
         var reImg = /<img[^>]+src="(https?:\/\/pic\.tutu236\.cc\/picss\/[^"]+)"[^>]*class="tupian_img"/g;
@@ -47,7 +51,7 @@ var tuGalleryFn = _ => {
         if (idm) prefix = base.replace(/(_(\d+))?\.html$/, '');
         for (var p = 2; p <= maxPage; p++) {
             try {
-                var ph = String(fetch(prefix + '_' + p + '.html', {headers: {'User-Agent': 'Mozilla/5.0'}}));
+                var ph = String(fetch(prefix + '_' + p + '.html', {headers: {'User-Agent': 'Mozilla/5.0', 'content-type': 'text/html; charset=GBK'}}));
                 collect(ph);
             } catch (e) {}
         }
@@ -105,13 +109,13 @@ var searchParse = _ => {
     var q = kw;
     try {
         if (typeof encodeStr === 'function') {
-            var enc = encodeStr(kw, 'GB2312');
+            var enc = encodeStr(kw, 'GBK');
             if (enc) q = String(enc);
         }
     } catch (e) {}
     var url = TU_HOST + '/plus/search.php?keyword=' + encodeURIComponent(q) + '&PageNo=' + page;
     var html = '';
-    try { html = String(fetch(url, {headers: {'User-Agent': 'Mozilla/5.0'}})); } catch (e) {}
+    try { html = String(fetch(url, {headers: TU_HEADERS})); } catch (e) {}
     if (!html) { setResult(d); return; }
     // 复用列表解析逻辑（直接内联，避免 $/lazyRule 在搜索环境缺失时报错）
     var seen = {};
