@@ -8,10 +8,34 @@
 import json
 import os
 import sys
+import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RULES_DIR = os.path.join(ROOT, 'rules')
 OUT = os.path.join(ROOT, 'manifest.json')
+
+# 海阔合集订阅要求 js: 规则串为单行分号写法；新增规则即便写成多行也在此统一规范化。
+JS_FIELDS = ('find_rule', 'searchFind', 'detail_find_rule', 'sdetail_find_rule')
+# 兼容两种写法：多行 `js:\neval(fetch(...))\n入口()` 与已规范化的单行 `js:eval(fetch(...));入口()`
+EVAL_FETCH_RE = re.compile(
+    r'^js:\s*eval\s*\(\s*fetch\s*\(\s*["\']([^"\']+)["\']\s*\)\s*\)\s*;?\s*'
+    r'([A-Za-z_$][\w$]*\s*\(\s*\))\s*$',
+    re.S,
+)
+
+
+def normalize_js_fields(obj):
+    """把 4 个 js: 字段的 `js:\\neval(fetch(...))\\n入口()` 统一成 `js:eval(fetch(...));入口()`。"""
+    for f in JS_FIELDS:
+        s = obj.get(f)
+        if not (isinstance(s, str) and s.startswith('js:')):
+            continue
+        m = EVAL_FETCH_RE.match(s)
+        if m:
+            fn = re.sub(r'\s+', '', m.group(2))
+            obj[f] = 'js:eval(fetch("%s"));%s' % (m.group(1), fn)
+        else:
+            print('警告 %s: 字段 %s 未匹配 js:eval(fetch(...)) 模式，保留原样' % (obj.get('title', '?'), f), file=sys.stderr)
 
 
 def main():
@@ -35,10 +59,11 @@ def main():
                 continue
             if 'title' not in obj or 'find_rule' not in obj:
                 print('警告 %s：缺少 title/find_rule 字段' % name, file=sys.stderr)
+            normalize_js_fields(obj)
             rules.append(obj)
             print('已合并 %s -> %s' % (name, obj.get('title', '?')))
 
-    with open(OUT, 'w', encoding='utf-8') as f:
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(rules, f, ensure_ascii=False, indent=2)
         f.write('\n')
     print('生成 %s，共 %d 条规则' % (OUT, len(rules)))
