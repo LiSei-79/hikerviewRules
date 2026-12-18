@@ -137,10 +137,80 @@ var dpzOpenFn = _ => {
         var dm, dirCount = 0;
         while ((dm = dre.exec(bodyB)) !== null) { dirCount++; if (dirCount >= 2) break; }
         if (dirCount >= 2) {
-            // ★v11: 绝不在字符串里嵌入函数源码（箭头函数 toString 再 eval 必炸「未结束的字符串字面量」）。
-            //   @rule 只放一行极简规则：重新 eval 外链 JS 后调用已定义的 secParse()，二级目录逻辑全在外链里。
-            //   这与主规则 find_rule 的写法完全同构，已被真机长期验证；字符串内无单引号/中文/正则/换行。
-            return u + '@rule=js:eval(fetch("https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@main/COMIC/dpz.js"));secParse()';
+            // ★v12 排行榜差异化逻辑：内联 fetch 每个子条目 → 汇总正文图 → 返回一个 pics:// 合集。
+            //   ★铁律：本函数源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)里绝不可
+            //    出现规则委派标记字面量，否则客户端按该标记 split 会从中间截断函数 →
+            //    「未结束的字符串字面量」且所有分类卡片一起坏（v11 全分类崩溃的根因）。
+            //   委派二次解析统一改为内联 fetch 循环，既聚合 pics 又不触发规则二次序列化。
+            var cateHint = '';
+            try { cateHint = String(MY_URL || ''); } catch (ce0) {}
+            try { log('[DPZ] ranking branch hit, subs>=' + dirCount + ', MY_URL=' + cateHint + ', input=' + u); } catch (le0) {}
+            var rAll = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+            var ram;
+            var subUrls = [];
+            var subSeen = {};
+            while ((ram = rAll.exec(bodyB)) !== null) {
+                var su0 = String(ram[1]).split('\\/').join('/');
+                if (su0.indexOf('http') !== 0) su0 = DPZ_HOST + (su0.indexOf('/') === 0 ? su0 : '/' + su0);
+                if (!subSeen[su0]) { subSeen[su0] = 1; subUrls.push(su0); }
+            }
+            // 紧凑解密回调：与 dpzDecFn 同算法、零外部变量；禁逻辑与号（会破坏 pics:// 的 && 分割）
+            var decFn = _ => {
+                try {
+                    var ji = new JavaImporter();
+                    ji.importPackage(Packages.com.example.hikerview.utils);
+                    ji.importPackage(Packages.javax.crypto);
+                    ji.importPackage(Packages.javax.crypto.spec);
+                    with (ji) {
+                        var raw = FileUtil.toBytes(input);
+                        if (!raw || raw.length < 32) return input;
+                        var kk = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                        var vv = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                        var ks = 'f5d965df75336270', ivs = '97b60394abc2fbe1';
+                        for (var ii = 0; ii < 16; ii++) { kk[ii] = ks.charCodeAt(ii); vv[ii] = ivs.charCodeAt(ii); }
+                        var cc = Cipher.getInstance('AES/CBC/PKCS5Padding');
+                        cc.init(Cipher.DECRYPT_MODE, new SecretKeySpec(kk, 'AES'), new IvParameterSpec(vv));
+                        var pp = cc.doFinal(raw);
+                        var f0 = pp[0] & 255;
+                        var f1 = pp[1] & 255;
+                        var ok = 0;
+                        if (f0 === 255) { if (f1 === 216) ok = 1; }
+                        if (f0 === 137) { if (f1 === 80) ok = 1; }
+                        if (ok === 1) return FileUtil.toInputStream(pp);
+                        return input;
+                    }
+                } catch (ee) { return input; }
+            };
+            var allImgs = [];
+            var imgSeen = {};
+            for (var si = 0; si < subUrls.length; si++) {
+                try {
+                    var sh = String(fetch(subUrls[si], {headers: {'User-Agent': 'Mozilla/5.0'}}));
+                    var sPos = sh.indexOf('class="post-content" itemprop="articleBody"');
+                    if (sPos < 0) sPos = sh.indexOf('itemprop="articleBody"');
+                    var sBody = sPos >= 0 ? sh.substring(sPos) : sh;
+                    var sEnd = sBody.indexOf('ssp-article-bottom-banner');
+                    if (sEnd > 0) sBody = sBody.substring(0, sEnd);
+                    var ir = /z-image-loader-url="(https?:\/\/[^"]+)"/g;
+                    var imm;
+                    var perCount = 0;
+                    while ((imm = ir.exec(sBody)) !== null) {
+                        if (perCount >= 20) break;
+                        var ix = String(imm[1]).replace(/&amp;/g, '&');
+                        if (ix.indexOf('http') === 0 && !imgSeen[ix]) { imgSeen[ix] = 1; allImgs.push(ix); perCount++; }
+                    }
+                    try { log('[DPZ] ranking sub ' + (si + 1) + ' imgs=' + perCount); } catch (le1) {}
+                } catch (fe) { try { log('[DPZ] ranking sub ' + (si + 1) + ' fetch failed'); } catch (le2) {} }
+            }
+            if (allImgs.length) {
+                var pout = [];
+                for (var pi = 0; pi < allImgs.length; pi++) pout.push($(allImgs[pi]).image(decFn));
+                var picsUrl = 'pics://' + pout.join('&&');
+                try { log('[DPZ] ranking pics total=' + allImgs.length + ', urlLen=' + picsUrl.length); } catch (le3) {}
+                return picsUrl;
+            }
+            try { log('[DPZ] ranking no imgs, fallback'); } catch (le4) {}
+            return '';
         }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
@@ -179,6 +249,11 @@ var dpzListParse = _ => {
     var d = [];
     var seen = {};
     var html = String(dpzListHtml() || '');
+    // 分类标识：MY_URL 模板里 fyclass 已被替换为 page/category/mrcg 等；排行榜=category/mrcg
+    var listCate = '';
+    try { listCate = String(MY_URL || ''); } catch (ce) {}
+    var isRankCate = listCate.indexOf('category/mrcg') >= 0;
+    try { log('[DPZ] list parse, MY_URL=' + listCate + ', isRank=' + isRankCate); } catch (ce2) {}
     var blocks = html.match(/<a[^>]*class="archive-link-data"[^>]*>[\s\S]*?<\/a>/g) || [];
     var pick = (s, re) => { var m = re.exec(s); return m ? String(m[1]).replace(/\s+/g, ' ').trim() : ''; };
     blocks.forEach(function (block) {
@@ -203,7 +278,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v11 · 优先播放视频 · 无视频看图集',
+                desc: 'v12 · 视频优先 · 排行榜聚合图集',
             });
         }
     });
@@ -264,6 +339,10 @@ var secParse = _ => {
     }]);
 };
 
-// v11: 二级目录 @rule 只放一行 js:eval(fetch(外链));secParse()（见 dpzOpenFn），不在字符串里嵌函数源码。
-//      历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 后被二次序列化破坏引号。
-//      detail_find_rule 已是 secParse，它内置二级目录识别，直接打开文章 URL 也能展开，二者共用。
+// v12: 排行榜差异化二级解析全部内联在 dpzOpenFn 的 lazyRule 里（内容+MY_URL 识别 → 内联 fetch 子条目 → pics:// 合集）。
+//      ★铁律：dpzOpenFn 源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)内绝不可
+//      出现规则委派标记的字面量，否则客户端按该标记 split 会从中间截断 → 所有分类一起报
+//      「未结束的字符串字面量」（v11 全分类崩溃根因，已用真实 Hikerurl.js + 客户端切分复现）。
+//      历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 被二次序列化破坏 →
+//      v11 极简规则字符串仍因含标记字面量截断全部分类 → v12 改内联聚合。
+
