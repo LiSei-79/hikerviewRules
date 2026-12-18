@@ -137,33 +137,10 @@ var dpzOpenFn = _ => {
         var dm, dirCount = 0;
         while ((dm = dre.exec(bodyB)) !== null) { dirCount++; if (dirCount >= 2) break; }
         if (dirCount >= 2) {
-            // ★官方机制：二级列表必须用 $(url).rule(fn)，生成 url@rule=.js:(function(){})()；
-            //   rule 回调在独立环境执行（零外部变量），进入后 getResCode() 即该文章页 HTML，回调内 setResult(数组)。
-            //   子项是普通文章 URL，点击后走 detail_find_rule(secParse) 的视频优先/图集逻辑。
-            // ★关键：$(url).rule() 生成的回调源码含真实换行，拼进链接会被 JSEngine 判「未结束的字符串字面量」。
-            //   必须压成单行（与图片 @js= 回调同类坑），故把 rule 结果 String 化后 replace 掉换行再返回。
-            var ruleLink = $(u).rule(_ => {
-                var h2 = String(getResCode() || '');
-                if (h2.indexOf('/archives/') < 0) {
-                    try {
-                        var bu = String(MY_URL || '').split('@rule=')[0];
-                        if (bu.indexOf('http') === 0) h2 = String(fetch(bu, {headers: {'User-Agent': 'Mozilla/5.0'}}) || '');
-                    } catch (e2) {}
-                }
-                var re2 = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-                var m2;
-                var d2 = [];
-                var s2 = {};
-                while ((m2 = re2.exec(h2)) !== null) {
-                    var u2 = String(m2[1]).split('\\/').join('/');
-                    if (u2.indexOf('http') !== 0) u2 = 'https://dpz3pzoteix4e.cloudfront.net' + (u2.indexOf('/') === 0 ? u2 : '/' + u2);
-                    var t2 = String(m2[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-                    if (t2 === '') t2 = '子条目';
-                    if (!s2[u2]) { s2[u2] = 1; d2.push({title: t2, url: u2, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
-                }
-                setResult(d2);
-            });
-            return String(ruleLink).replace(/\s*\n\s*/g, ' ');
+            // ★v11: 绝不在字符串里嵌入函数源码（箭头函数 toString 再 eval 必炸「未结束的字符串字面量」）。
+            //   @rule 只放一行极简规则：重新 eval 外链 JS 后调用已定义的 secParse()，二级目录逻辑全在外链里。
+            //   这与主规则 find_rule 的写法完全同构，已被真机长期验证；字符串内无单引号/中文/正则/换行。
+            return u + '@rule=js:eval(fetch("https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@main/COMIC/dpz.js"));secParse()';
         }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
@@ -226,7 +203,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v10 · 优先播放视频 · 无视频看图集',
+                desc: 'v11 · 优先播放视频 · 无视频看图集',
             });
         }
     });
@@ -287,4 +264,6 @@ var secParse = _ => {
     }]);
 };
 
-// v9: 二级目录改用官方 $(url).rule(fn)（见 dpzOpenFn 内），不再需要 pageList 子页面与 dpzDirParse。
+// v11: 二级目录 @rule 只放一行 js:eval(fetch(外链));secParse()（见 dpzOpenFn），不在字符串里嵌函数源码。
+//      历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 后被二次序列化破坏引号。
+//      detail_find_rule 已是 secParse，它内置二级目录识别，直接打开文章 URL 也能展开，二者共用。
