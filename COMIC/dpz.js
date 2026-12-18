@@ -203,10 +203,9 @@ var dpzListParse = _ => {
         var cover = pic ? String($(pic).image(dpzImgDecodeFn)).replace(/\s*\n\s*/g, ' ') : '';
         if (title && url && !seen[url]) {
             seen[url] = 1;
-            // ★v13 排行榜分类：MY_URL 含 category/mrcg 时，卡片直接给文章 URL，
-            //   交给 detail_find_rule(secParse) 在规则环境聚合 pics 合集。
-            //   原因：v12 把聚合塞在 lazyRule 返回值里，真机偶发「链接为空」（返回值链路长/不稳）；
-            //   改走 detail 规则环境（封面 image() 已真机验证可靠），分类用用户明确给的 category/mrcg 判断。
+            // ★v14 排行榜分类：MY_URL 含 category/mrcg 时，卡片直接给排行榜文章 URL，
+            //   进 detail_find_rule(secParse) 只返回正文里的子链接目录列表（不 fetch、不聚合）；
+            //   点击任一子链接再走普通详情（视频优先 → 无视频出图集）。普通分类维持 lazyRule 不变。
             var cardUrl = isRankCate ? url : $(url).lazyRule(dpzOpenFn);
             try { log('[DPZ] card isRank=' + isRankCate + ' url=' + url); } catch (cle) {}
             d.push({
@@ -215,7 +214,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: isRankCate ? 'v13 · 排行榜图集' : 'v13 · 视频优先 · 无视频看图集',
+                desc: isRankCate ? 'v14 · 排行榜目录 · 点开选条目' : 'v14 · 视频优先 · 无视频看图集',
             });
         }
     });
@@ -247,40 +246,27 @@ var secParse = _ => {
         var su = String(sm[1]).split('\\/').join('/');
         if (su.indexOf('http') !== 0) su = DPZ_HOST + su;
         var stt = String(sm[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-        if (stt && !sSeen[su]) { sSeen[su] = 1; sList.push({title: stt, url: su, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
+        if (stt && !sSeen[su]) {
+            sSeen[su] = 1;
+            // 可选封面：链接后紧跟的排行榜配图，当前页现成（不再 fetch 子链接），解密后挂到目录条目
+            var spic = '';
+            var tail = bb.substring(sm.index + sm[0].length, sm.index + sm[0].length + 600);
+            var pir = /z-image-loader-url="(https?:\/\/[^"]+)"/.exec(tail);
+            if (pir) {
+                spic = String(pir[1]).replace(/&amp;/g, '&');
+                if (spic.indexOf('?') < 0) spic += '?v=14'; else spic += '&v=14';
+                try { spic = String($(spic).image(dpzImgDecodeFn)); } catch (spe) { spic = ''; }
+            }
+            sList.push({title: stt, url: su, pic_url: spic, img: spic, col_type: 'movie_3', desc: '排行榜条目 · 点击进入'});
+        }
     }
     if (sList.length >= 2) {
-        // ★v13 排行榜/合集目录页：在规则环境（有 image）内联 fetch 每个子条目，
-        //   抽正文图 → 解密 → 汇总成一个 pics:// 合集直接返回，点一次进图集，不再套二级目录。
-        //   走这里的卡片来自列表层 isRankCate（MY_URL 含 category/mrcg）判定后给的文章 URL。
-        try { log('[DPZ] secParse ranking dir, subs=' + sList.length); } catch (sle) {}
-        var allImgs = [];
-        var imgSeen = {};
-        for (var si = 0; si < sList.length; si++) {
-            try {
-                var sh = String(fetch(sList[si].url, {headers: {'User-Agent': 'Mozilla/5.0'}}));
-                var ch = dpzImages(sh);
-                for (var ci = 0; ci < ch.length; ci++) {
-                    if (ci >= 20) break;
-                    if (!imgSeen[ch[ci]]) { imgSeen[ch[ci]] = 1; allImgs.push(ch[ci]); }
-                }
-            } catch (sfe) {}
-        }
-        if (allImgs.length) {
-            var gal2 = [];
-            for (var g2 = 0; g2 < allImgs.length; g2++) gal2.push($(allImgs[g2]).image(dpzImgDecodeFn));
-            try { log('[DPZ] secParse ranking pics total=' + allImgs.length); } catch (sle2) {}
-            setResult([{
-                title: title,
-                url: 'pics://' + gal2.join('&&'),
-                pic_url: gal2[0],
-                img: gal2[0],
-                col_type: 'movie_1',
-                desc: '排行榜合集 ' + allImgs.length + '张',
-            }]);
-            return;
-        }
-        // 子条目都没图才退回二级目录，保证不会「链接为空」
+        // ★v14 排行榜/合集目录页：只返回子链接目录数组，不 fetch 子链接内容、不做任何聚合。
+        //   每个条目 url 是完整文章地址，点击后交给 detail_find_rule(secParse) 的普通详情分支
+        //   （视频优先 → 无视频出图集）解析单条内容。
+        //   分支判断只看页面结构（正文内 >=2 个 btn-primary 子链接），不用分类标识：
+        //   子链接详情页只有 1 个 btn-primary，会自动落入下面的普通详情分支，不会再次进这里。
+        try { log('[DPZ] secParse ranking catalog(list only), subs=' + sList.length); } catch (sle) {}
         setResult(sList);
         return;
     }
@@ -310,11 +296,15 @@ var secParse = _ => {
     }]);
 };
 
-// v13（最终）: 排行榜分类用列表层 MY_URL 含 category/mrcg 判断（用户明确给的标识），
-//     卡片直接给文章 URL → detail_find_rule(secParse) 在规则环境 fetch 子条目并用 image() 聚合 pics://。
-//     lazyRule 对目录页只原样返回文章 URL，不再自行聚合，彻底避开返回空串/序列化问题。
-//     ★铁律：dpzOpenFn 源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)内绝不可
-//     出现规则委派标记的字面量，否则客户端按该标记 split 会从中间截断 → 所有分类一起报「未结束的字符串字面量」。
-//     历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 被二次序列化破坏 →
-//     v11 极简规则字符串含标记字面量截断全部分类 → v12 lazyRule 内联聚合偶发链接为空 → v13 移到 detail 规则环境。
+// v14（当前）: 排行榜分类改为「目录列表」，不做内容聚合：
+//     列表层 MY_URL 含 category/mrcg → 卡片直接给排行榜文章 URL；
+//     detail_find_rule(secParse) 识别正文 >=2 个 btn-primary 子链接时，只返回子链接目录数组
+//     （title/url/可选 pic/desc），点击子链接再走普通详情（视频优先 → 无视频出图集）。
+//     secParse 不 fetch 子链接、不聚合 pics；分支只看页面结构(子链接数)，不用分类标识，
+//     故子链接详情页(仅 1 个 btn-primary)自动落入普通详情分支，不会重复进排行榜分支。
+//     普通分类逻辑完全不变：卡片仍走 lazyRule(dpzOpenFn) 自行取视频/图集。
+//     ★铁律：dpzOpenFn / dpzImgDecodeFn 源码会被 $(url).lazyRule() / $(pic).image() 整段塞进 URL，
+//     源码(含注释)内绝不可出现规则委派标记字面量，否则客户端按标记 split 会截断 → 全部分类报「未结束的字符串字面量」。
+//     历史：v8 pageList 子页格式错 → v9/v10 rule(fn) 二次序列化 → v11 标记字面量截断 →
+//     v12 lazyRule 内联聚合链接为空 → v13 detail 层聚合 pics（显示但不符合需求）→ v14 改为纯目录列表。
 
