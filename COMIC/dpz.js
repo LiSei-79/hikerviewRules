@@ -140,7 +140,9 @@ var dpzOpenFn = _ => {
             // ★官方机制：二级列表必须用 $(url).rule(fn)，生成 url@rule=.js:(function(){})()；
             //   rule 回调在独立环境执行（零外部变量），进入后 getResCode() 即该文章页 HTML，回调内 setResult(数组)。
             //   子项是普通文章 URL，点击后走 detail_find_rule(secParse) 的视频优先/图集逻辑。
-            return $(u).rule(_ => {
+            // ★关键：$(url).rule() 生成的回调源码含真实换行，拼进链接会被 JSEngine 判「未结束的字符串字面量」。
+            //   必须压成单行（与图片 @js= 回调同类坑），故把 rule 结果 String 化后 replace 掉换行再返回。
+            var ruleLink = $(u).rule(_ => {
                 var h2 = String(getResCode() || '');
                 if (h2.indexOf('/archives/') < 0) {
                     try {
@@ -161,6 +163,7 @@ var dpzOpenFn = _ => {
                 }
                 setResult(d2);
             });
+            return String(ruleLink).replace(/\s*\n\s*/g, ' ');
         }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
@@ -223,7 +226,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v9 · 优先播放视频 · 无视频看图集',
+                desc: 'v10 · 优先播放视频 · 无视频看图集',
             });
         }
     });
