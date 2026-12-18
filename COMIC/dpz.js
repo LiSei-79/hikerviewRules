@@ -126,7 +126,7 @@ var dpzOpenFn = _ => {
     try {
         var h = String(fetch(u, {headers: {'User-Agent': 'Mozilla/5.0'}}));
         // 0) 二级目录识别：排行榜/合集类文章正文含多个 <a class="btn btn-primary" href="/archives/ID/">子条目
-        //    这类页自身配图只是示意图，真正内容在各子链接里 → 展开成二级列表，子项再递归本函数
+        //    这类页自身配图只是示意图，真正内容在各子链接里 → 用官方 $(url).rule(fn) 展开二级列表
         var startB = h.indexOf('class="post-content" itemprop="articleBody"');
         if (startB < 0) startB = h.indexOf('itemprop="articleBody"');
         var bodyB = startB >= 0 ? h.substring(startB) : h;
@@ -134,25 +134,33 @@ var dpzOpenFn = _ => {
         if (endB > 0) bodyB = bodyB.substring(0, endB);
         // 站点实际写法：<a href="/archives/ID/" target="_blank" class="btn btn-primary">标题</a>（href 在 class 前）
         var dre = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-        var dm;
-        var dirList = [];
-        var dirSeen = {};
-        while ((dm = dre.exec(bodyB)) !== null) {
-            var du = String(dm[1]).split('\\/').join('/');
-            if (du.indexOf('http') !== 0) du = 'https://dpz3pzoteix4e.cloudfront.net' + du;
-            var dt = String(dm[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
-            dt = dt.replace(/\s+/g, ' ').trim();
-            if (dt && !dirSeen[du]) {
-                dirSeen[du] = 1;
-                // 子项用普通详情页 URL → 走 detail_find_rule(secParse)，它自带视频优先/图集逻辑
-                // ★不能 $(du).lazyRule(dpzOpenFn)：lazyRule 独立环境没有 dpzOpenFn 这个外部变量
-                dirList.push({title: dt, url: du, col_type: 'text_2', desc: '二级目录 · 点击进入'});
-            }
-        }
-        if (dirList.length >= 2) {
-            // ★v8: lazyRule 的返回值只能是一个链接，不能是数组；数组会被客户端当成未知链接字符串。
-            // 正确做法：跳到本规则 pageList 里的子页面，由子页面规则调用 dpzDirParse() 输出二级列表。
-            return 'hiker://page/dpzdir.html?rule=吃瓜网&url=' + u;
+        var dm, dirCount = 0;
+        while ((dm = dre.exec(bodyB)) !== null) { dirCount++; if (dirCount >= 2) break; }
+        if (dirCount >= 2) {
+            // ★官方机制：二级列表必须用 $(url).rule(fn)，生成 url@rule=.js:(function(){})()；
+            //   rule 回调在独立环境执行（零外部变量），进入后 getResCode() 即该文章页 HTML，回调内 setResult(数组)。
+            //   子项是普通文章 URL，点击后走 detail_find_rule(secParse) 的视频优先/图集逻辑。
+            return $(u).rule(_ => {
+                var h2 = String(getResCode() || '');
+                if (h2.indexOf('/archives/') < 0) {
+                    try {
+                        var bu = String(MY_URL || '').split('@rule=')[0];
+                        if (bu.indexOf('http') === 0) h2 = String(fetch(bu, {headers: {'User-Agent': 'Mozilla/5.0'}}) || '');
+                    } catch (e2) {}
+                }
+                var re2 = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+                var m2;
+                var d2 = [];
+                var s2 = {};
+                while ((m2 = re2.exec(h2)) !== null) {
+                    var u2 = String(m2[1]).split('\\/').join('/');
+                    if (u2.indexOf('http') !== 0) u2 = 'https://dpz3pzoteix4e.cloudfront.net' + (u2.indexOf('/') === 0 ? u2 : '/' + u2);
+                    var t2 = String(m2[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+                    if (t2 === '') t2 = '子条目';
+                    if (!s2[u2]) { s2[u2] = 1; d2.push({title: t2, url: u2, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
+                }
+                setResult(d2);
+            });
         }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
@@ -215,7 +223,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v8 · 优先播放视频 · 无视频看图集',
+                desc: 'v9 · 优先播放视频 · 无视频看图集',
             });
         }
     });
@@ -276,29 +284,4 @@ var secParse = _ => {
     }]);
 };
 
-// ★v8 子页面专用：hiker://page/dpzdir.html?rule=吃瓜网&url=<文章链接>
-// 只负责把排行榜/合集文章里的多个 btn-primary 子链接展开成真正的二级列表。
-// 子页面规则环境支持 setResult，不能用 lazyRule 返回数组（客户端只会当链接字符串）。
-var dpzDirParse = _ => {
-    var html = String(getResCode() || '');
-    var u = String(MY_URL || '');
-    if (!html || (html.indexOf('/archives/') < 0 && u.indexOf('http') === 0)) {
-        try { html = String(fetch(u, {headers: {'User-Agent': 'Mozilla/5.0'}}) || ''); } catch (e) {}
-    }
-    var start = html.indexOf('class="post-content" itemprop="articleBody"');
-    if (start < 0) start = html.indexOf('itemprop="articleBody"');
-    var body = start >= 0 ? html.substring(start) : html;
-    var end = body.indexOf('ssp-article-bottom-banner');
-    if (end > 0) body = body.substring(0, end);
-    var re = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-    var m;
-    var d = [];
-    var seen = {};
-    while ((m = re.exec(body)) !== null) {
-        var du = String(m[1]).split('\\/').join('/');
-        if (du.indexOf('http') !== 0) du = 'https://dpz3pzoteix4e.cloudfront.net' + (du.indexOf('/') === 0 ? du : '/' + du);
-        var dt = String(m[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-        if (dt && !seen[du]) { seen[du] = 1; d.push({title: dt, url: du, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
-    }
-    setResult(d);
-};
+// v9: 二级目录改用官方 $(url).rule(fn)（见 dpzOpenFn 内），不再需要 pageList 子页面与 dpzDirParse。
