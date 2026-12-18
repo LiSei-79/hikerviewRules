@@ -125,6 +125,31 @@ var dpzOpenFn = _ => {
     var u = String(input || '');
     try {
         var h = String(fetch(u, {headers: {'User-Agent': 'Mozilla/5.0'}}));
+        // 0) 二级目录识别：排行榜/合集类文章正文含多个 <a class="btn btn-primary" href="/archives/ID/">子条目
+        //    这类页自身配图只是示意图，真正内容在各子链接里 → 展开成二级列表，子项再递归本函数
+        var startB = h.indexOf('class="post-content" itemprop="articleBody"');
+        if (startB < 0) startB = h.indexOf('itemprop="articleBody"');
+        var bodyB = startB >= 0 ? h.substring(startB) : h;
+        var endB = bodyB.indexOf('ssp-article-bottom-banner');
+        if (endB > 0) bodyB = bodyB.substring(0, endB);
+        // 站点实际写法：<a href="/archives/ID/" target="_blank" class="btn btn-primary">标题</a>（href 在 class 前）
+        var dre = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+        var dm;
+        var dirList = [];
+        var dirSeen = {};
+        while ((dm = dre.exec(bodyB)) !== null) {
+            var du = String(dm[1]).split('\\/').join('/');
+            if (du.indexOf('http') !== 0) du = 'https://dpz3pzoteix4e.cloudfront.net' + du;
+            var dt = String(dm[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+            dt = dt.replace(/\s+/g, ' ').trim();
+            if (dt && !dirSeen[du]) {
+                dirSeen[du] = 1;
+                // 子项用普通详情页 URL → 走 detail_find_rule(secParse)，它自带视频优先/图集逻辑
+                // ★不能 $(du).lazyRule(dpzOpenFn)：lazyRule 独立环境没有 dpzOpenFn 这个外部变量
+                dirList.push({title: dt, url: du, col_type: 'text_2', desc: '二级目录 · 点击进入'});
+            }
+        }
+        if (dirList.length >= 2) return dirList;
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
         var vm;
@@ -175,6 +200,8 @@ var dpzListParse = _ => {
         if (url && url.indexOf('http') !== 0) url = url.indexOf('//') === 0 ? 'https:' + url : DPZ_HOST + (url.indexOf('/') === 0 ? url : '/' + url);
         if (pic && pic.indexOf('http') !== 0) pic = pic.indexOf('//') === 0 ? 'https:' + pic : DPZ_HOST + (pic.indexOf('/') === 0 ? pic : '/' + pic);
         // 封面字节是 AES 加密的，挂 @js= 解密链接还原；回调源码压成单行，避免换行/标识截断
+        // ★v7: 加 cache-buster 换海阔图片缓存 key（第1页反复测试被缓存了早期裂图，第2页无缓存故正常）
+        if (pic) { if (pic.indexOf('?') < 0) pic = pic + '?v=7'; else pic = pic + '&v=7'; }
         var cover = pic ? String($(pic).image(dpzImgDecodeFn)).replace(/\s*\n\s*/g, ' ') : '';
         if (title && url && !seen[url]) {
             seen[url] = 1;
@@ -184,7 +211,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v6 · 优先播放视频 · 无视频看图集',
+                desc: 'v7 · 优先播放视频 · 无视频看图集',
             });
         }
     });
@@ -198,12 +225,27 @@ var baseParse = _ => dpzListParse();
 // 搜索：/?s=关键词，分页 /page/N/?s=关键词，结果卡片与列表一致
 var searchParse = _ => dpzListParse();
 
-// 详情兜底：视频优先，无视频才出图集
+// 详情兜底：先识别二级目录 → 视频优先 → 无视频才出图集
 var secParse = _ => {
     var html = String(getResCode() || '');
     var title = '吃瓜内容';
     var mt = /<title>([^<]+)<\/title>/.exec(html);
     if (mt) title = mt[1].split('-')[0].trim();
+    // ★v7: 直接打开排行榜/合集类文章时，同样展开二级目录（与 dpzOpenFn 逻辑一致）
+    var sb = html.indexOf('class="post-content" itemprop="articleBody"');
+    if (sb < 0) sb = html.indexOf('itemprop="articleBody"');
+    var bb = sb >= 0 ? html.substring(sb) : html;
+    var eb = bb.indexOf('ssp-article-bottom-banner');
+    if (eb > 0) bb = bb.substring(0, eb);
+    var sr = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+    var sm, sList = [], sSeen = {};
+    while ((sm = sr.exec(bb)) !== null) {
+        var su = String(sm[1]).split('\\/').join('/');
+        if (su.indexOf('http') !== 0) su = DPZ_HOST + su;
+        var stt = String(sm[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+        if (stt && !sSeen[su]) { sSeen[su] = 1; sList.push({title: stt, url: su, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
+    }
+    if (sList.length >= 2) { setResult(sList); return; }
     var vids = dpzVideos(html);
     if (vids.length) {
         setResult([{
