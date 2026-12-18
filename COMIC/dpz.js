@@ -29,19 +29,31 @@ var dpzListHtml = _ => {
 // ★ 独立环境：零外部变量、零块级声明关键字、源码禁逻辑与号（会破坏 pics:// 分割）。
 var dpzImgDecodeFn = _ => {
     try {
-        var dpzFu = Packages.com.example.hikerview.utils.FileUtil;
-        var dpzCipher = Packages.javax.crypto.Cipher.getInstance('AES/CBC/PKCS5Padding');
-        dpzCipher.init(2, new Packages.javax.crypto.spec.SecretKeySpec('f5d965df75336270'.getBytes('UTF-8'), 'AES'), new Packages.javax.crypto.spec.IvParameterSpec('97b60394abc2fbe1'.getBytes('UTF-8')));
-        var dpzPlain = dpzCipher.doFinal(dpzFu.toBytes(input));
-        var dpzA = dpzPlain[0] & 255;
-        var dpzB = dpzPlain[1] & 255;
-        var dpzJpeg = 0;
-        if (dpzA === 255) { if (dpzB === 216) dpzJpeg = 1; }
-        var dpzPng = 0;
-        if (dpzA === 137) { if (dpzB === 80) dpzPng = 1; }
-        if (dpzJpeg === 1) return dpzFu.toInputStream(dpzPlain);
-        if (dpzPng === 1) return dpzFu.toInputStream(dpzPlain);
-    } catch (e) {}
+        var dpzJi = new JavaImporter();
+        dpzJi.importPackage(Packages.com.example.hikerview.utils);
+        dpzJi.importPackage(Packages.javax.crypto);
+        dpzJi.importPackage(Packages.javax.crypto.spec);
+        with (dpzJi) {
+            var dpzMark = dpzH => { try { var dpzMb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 69); for (var dpzMi = 0; dpzMi < 69; dpzMi++) dpzMb[dpzMi] = parseInt(dpzH.substr(dpzMi * 2, 2), 16); return FileUtil.toInputStream(dpzMb); } catch (e2) { return input; } };
+            try {
+                var dpzRaw = FileUtil.toBytes(input);
+                if (!dpzRaw || dpzRaw.length < 32) return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
+                var dpzKey = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                var dpzIv = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                var dpzKs = 'f5d965df75336270', dpzIs = '97b60394abc2fbe1';
+                for (var dpzI = 0; dpzI < 16; dpzI++) { dpzKey[dpzI] = dpzKs.charCodeAt(dpzI); dpzIv[dpzI] = dpzIs.charCodeAt(dpzI); }
+                var dpzC = Cipher.getInstance('AES/CBC/PKCS5Padding');
+                dpzC.init(Cipher.DECRYPT_MODE, new SecretKeySpec(dpzKey, 'AES'), new IvParameterSpec(dpzIv));
+                var dpzP = dpzC.doFinal(dpzRaw);
+                var dpzA = dpzP[0] & 255, dpzB = dpzP[1] & 255, dpzC3 = dpzP[2] & 255;
+                var dpzOk = 0;
+                if (dpzA === 255) { if (dpzB === 216) { if (dpzC3 === 255) dpzOk = 1; } }
+                if (dpzA === 137) { if (dpzB === 80) { if (dpzC3 === 78) dpzOk = 1; } }
+                if (dpzOk === 1) return FileUtil.toInputStream(dpzP);
+                return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+            } catch (dpzErr) { return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082'); }
+        }
+    } catch (dpzErr2) { return input; }
     return input;
 };
 
@@ -83,19 +95,31 @@ var dpzOpenFn = _ => {
     // lazyRule 独立环境，解密回调必须内联；与 dpzImgDecodeFn 同款但不得引用外部变量
     var dpzDecFn = _ => {
         try {
-            var dpzFu = Packages.com.example.hikerview.utils.FileUtil;
-            var dpzCipher = Packages.javax.crypto.Cipher.getInstance('AES/CBC/PKCS5Padding');
-            dpzCipher.init(2, new Packages.javax.crypto.spec.SecretKeySpec('f5d965df75336270'.getBytes('UTF-8'), 'AES'), new Packages.javax.crypto.spec.IvParameterSpec('97b60394abc2fbe1'.getBytes('UTF-8')));
-            var dpzPlain = dpzCipher.doFinal(dpzFu.toBytes(input));
-            var dpzA = dpzPlain[0] & 255;
-            var dpzB = dpzPlain[1] & 255;
-            var dpzJpeg = 0;
-            if (dpzA === 255) { if (dpzB === 216) dpzJpeg = 1; }
-            var dpzPng = 0;
-            if (dpzA === 137) { if (dpzB === 80) dpzPng = 1; }
-            if (dpzJpeg === 1) return dpzFu.toInputStream(dpzPlain);
-            if (dpzPng === 1) return dpzFu.toInputStream(dpzPlain);
-        } catch (e) {}
+            var dpzJi = new JavaImporter();
+            dpzJi.importPackage(Packages.com.example.hikerview.utils);
+            dpzJi.importPackage(Packages.javax.crypto);
+            dpzJi.importPackage(Packages.javax.crypto.spec);
+            with (dpzJi) {
+                var dpzMark = dpzH => { try { var dpzMb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 69); for (var dpzMi = 0; dpzMi < 69; dpzMi++) dpzMb[dpzMi] = parseInt(dpzH.substr(dpzMi * 2, 2), 16); return FileUtil.toInputStream(dpzMb); } catch (e2) { return input; } };
+                try {
+                    var dpzRaw = FileUtil.toBytes(input);
+                    if (!dpzRaw || dpzRaw.length < 32) return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
+                    var dpzKey = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                    var dpzIv = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                    var dpzKs = 'f5d965df75336270', dpzIs = '97b60394abc2fbe1';
+                    for (var dpzI = 0; dpzI < 16; dpzI++) { dpzKey[dpzI] = dpzKs.charCodeAt(dpzI); dpzIv[dpzI] = dpzIs.charCodeAt(dpzI); }
+                    var dpzC = Cipher.getInstance('AES/CBC/PKCS5Padding');
+                    dpzC.init(Cipher.DECRYPT_MODE, new SecretKeySpec(dpzKey, 'AES'), new IvParameterSpec(dpzIv));
+                    var dpzP = dpzC.doFinal(dpzRaw);
+                    var dpzA = dpzP[0] & 255, dpzB = dpzP[1] & 255, dpzC3 = dpzP[2] & 255;
+                    var dpzOk = 0;
+                    if (dpzA === 255) { if (dpzB === 216) { if (dpzC3 === 255) dpzOk = 1; } }
+                    if (dpzA === 137) { if (dpzB === 80) { if (dpzC3 === 78) dpzOk = 1; } }
+                    if (dpzOk === 1) return FileUtil.toInputStream(dpzP);
+                    return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+                } catch (dpzErr) { return dpzMark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082'); }
+            }
+        } catch (dpzErr2) { return input; }
         return input;
     };
     var u = String(input || '');
@@ -160,7 +184,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v5 · 优先播放视频 · 无视频看图集',
+                desc: 'v6 · 优先播放视频 · 无视频看图集',
             });
         }
     });
