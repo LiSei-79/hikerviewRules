@@ -137,80 +137,11 @@ var dpzOpenFn = _ => {
         var dm, dirCount = 0;
         while ((dm = dre.exec(bodyB)) !== null) { dirCount++; if (dirCount >= 2) break; }
         if (dirCount >= 2) {
-            // ★v12 排行榜差异化逻辑：内联 fetch 每个子条目 → 汇总正文图 → 返回一个 pics:// 合集。
-            //   ★铁律：本函数源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)里绝不可
-            //    出现规则委派标记字面量，否则客户端按该标记 split 会从中间截断函数 →
-            //    「未结束的字符串字面量」且所有分类卡片一起坏（v11 全分类崩溃的根因）。
-            //   委派二次解析统一改为内联 fetch 循环，既聚合 pics 又不触发规则二次序列化。
-            var cateHint = '';
-            try { cateHint = String(MY_URL || ''); } catch (ce0) {}
-            try { log('[DPZ] ranking branch hit, subs>=' + dirCount + ', MY_URL=' + cateHint + ', input=' + u); } catch (le0) {}
-            var rAll = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-            var ram;
-            var subUrls = [];
-            var subSeen = {};
-            while ((ram = rAll.exec(bodyB)) !== null) {
-                var su0 = String(ram[1]).split('\\/').join('/');
-                if (su0.indexOf('http') !== 0) su0 = DPZ_HOST + (su0.indexOf('/') === 0 ? su0 : '/' + su0);
-                if (!subSeen[su0]) { subSeen[su0] = 1; subUrls.push(su0); }
-            }
-            // 紧凑解密回调：与 dpzDecFn 同算法、零外部变量；禁逻辑与号（会破坏 pics:// 的 && 分割）
-            var decFn = _ => {
-                try {
-                    var ji = new JavaImporter();
-                    ji.importPackage(Packages.com.example.hikerview.utils);
-                    ji.importPackage(Packages.javax.crypto);
-                    ji.importPackage(Packages.javax.crypto.spec);
-                    with (ji) {
-                        var raw = FileUtil.toBytes(input);
-                        if (!raw || raw.length < 32) return input;
-                        var kk = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
-                        var vv = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
-                        var ks = 'f5d965df75336270', ivs = '97b60394abc2fbe1';
-                        for (var ii = 0; ii < 16; ii++) { kk[ii] = ks.charCodeAt(ii); vv[ii] = ivs.charCodeAt(ii); }
-                        var cc = Cipher.getInstance('AES/CBC/PKCS5Padding');
-                        cc.init(Cipher.DECRYPT_MODE, new SecretKeySpec(kk, 'AES'), new IvParameterSpec(vv));
-                        var pp = cc.doFinal(raw);
-                        var f0 = pp[0] & 255;
-                        var f1 = pp[1] & 255;
-                        var ok = 0;
-                        if (f0 === 255) { if (f1 === 216) ok = 1; }
-                        if (f0 === 137) { if (f1 === 80) ok = 1; }
-                        if (ok === 1) return FileUtil.toInputStream(pp);
-                        return input;
-                    }
-                } catch (ee) { return input; }
-            };
-            var allImgs = [];
-            var imgSeen = {};
-            for (var si = 0; si < subUrls.length; si++) {
-                try {
-                    var sh = String(fetch(subUrls[si], {headers: {'User-Agent': 'Mozilla/5.0'}}));
-                    var sPos = sh.indexOf('class="post-content" itemprop="articleBody"');
-                    if (sPos < 0) sPos = sh.indexOf('itemprop="articleBody"');
-                    var sBody = sPos >= 0 ? sh.substring(sPos) : sh;
-                    var sEnd = sBody.indexOf('ssp-article-bottom-banner');
-                    if (sEnd > 0) sBody = sBody.substring(0, sEnd);
-                    var ir = /z-image-loader-url="(https?:\/\/[^"]+)"/g;
-                    var imm;
-                    var perCount = 0;
-                    while ((imm = ir.exec(sBody)) !== null) {
-                        if (perCount >= 20) break;
-                        var ix = String(imm[1]).replace(/&amp;/g, '&');
-                        if (ix.indexOf('http') === 0 && !imgSeen[ix]) { imgSeen[ix] = 1; allImgs.push(ix); perCount++; }
-                    }
-                    try { log('[DPZ] ranking sub ' + (si + 1) + ' imgs=' + perCount); } catch (le1) {}
-                } catch (fe) { try { log('[DPZ] ranking sub ' + (si + 1) + ' fetch failed'); } catch (le2) {} }
-            }
-            if (allImgs.length) {
-                var pout = [];
-                for (var pi = 0; pi < allImgs.length; pi++) pout.push($(allImgs[pi]).image(decFn));
-                var picsUrl = 'pics://' + pout.join('&&');
-                try { log('[DPZ] ranking pics total=' + allImgs.length + ', urlLen=' + picsUrl.length); } catch (le3) {}
-                return picsUrl;
-            }
-            try { log('[DPZ] ranking no imgs, fallback'); } catch (le4) {}
-            return '';
+            // ★v13: 目录/排行榜页的聚合已移到列表层(isRankCate) + detail 层(secParse) 规则环境完成。
+            //   lazyRule 这里只把文章 URL 原样返回（不含任何标记字面量、不调 image），
+            //   点击链会转到 detail_find_rule(secParse) 在规则环境聚合 pics，彻底避开返回空串。
+            try { log('[DPZ] lazyRule dir -> detail, u=' + u); } catch (de1) {}
+            return u;
         }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
@@ -272,13 +203,19 @@ var dpzListParse = _ => {
         var cover = pic ? String($(pic).image(dpzImgDecodeFn)).replace(/\s*\n\s*/g, ' ') : '';
         if (title && url && !seen[url]) {
             seen[url] = 1;
+            // ★v13 排行榜分类：MY_URL 含 category/mrcg 时，卡片直接给文章 URL，
+            //   交给 detail_find_rule(secParse) 在规则环境聚合 pics 合集。
+            //   原因：v12 把聚合塞在 lazyRule 返回值里，真机偶发「链接为空」（返回值链路长/不稳）；
+            //   改走 detail 规则环境（封面 image() 已真机验证可靠），分类用用户明确给的 category/mrcg 判断。
+            var cardUrl = isRankCate ? url : $(url).lazyRule(dpzOpenFn);
+            try { log('[DPZ] card isRank=' + isRankCate + ' url=' + url); } catch (cle) {}
             d.push({
                 title: title,
-                url: $(url).lazyRule(dpzOpenFn),
+                url: cardUrl,
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v12 · 视频优先 · 排行榜聚合图集',
+                desc: isRankCate ? 'v13 · 排行榜图集' : 'v13 · 视频优先 · 无视频看图集',
             });
         }
     });
@@ -312,7 +249,41 @@ var secParse = _ => {
         var stt = String(sm[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
         if (stt && !sSeen[su]) { sSeen[su] = 1; sList.push({title: stt, url: su, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
     }
-    if (sList.length >= 2) { setResult(sList); return; }
+    if (sList.length >= 2) {
+        // ★v13 排行榜/合集目录页：在规则环境（有 image）内联 fetch 每个子条目，
+        //   抽正文图 → 解密 → 汇总成一个 pics:// 合集直接返回，点一次进图集，不再套二级目录。
+        //   走这里的卡片来自列表层 isRankCate（MY_URL 含 category/mrcg）判定后给的文章 URL。
+        try { log('[DPZ] secParse ranking dir, subs=' + sList.length); } catch (sle) {}
+        var allImgs = [];
+        var imgSeen = {};
+        for (var si = 0; si < sList.length; si++) {
+            try {
+                var sh = String(fetch(sList[si].url, {headers: {'User-Agent': 'Mozilla/5.0'}}));
+                var ch = dpzImages(sh);
+                for (var ci = 0; ci < ch.length; ci++) {
+                    if (ci >= 20) break;
+                    if (!imgSeen[ch[ci]]) { imgSeen[ch[ci]] = 1; allImgs.push(ch[ci]); }
+                }
+            } catch (sfe) {}
+        }
+        if (allImgs.length) {
+            var gal2 = [];
+            for (var g2 = 0; g2 < allImgs.length; g2++) gal2.push($(allImgs[g2]).image(dpzImgDecodeFn));
+            try { log('[DPZ] secParse ranking pics total=' + allImgs.length); } catch (sle2) {}
+            setResult([{
+                title: title,
+                url: 'pics://' + gal2.join('&&'),
+                pic_url: gal2[0],
+                img: gal2[0],
+                col_type: 'movie_1',
+                desc: '排行榜合集 ' + allImgs.length + '张',
+            }]);
+            return;
+        }
+        // 子条目都没图才退回二级目录，保证不会「链接为空」
+        setResult(sList);
+        return;
+    }
     var vids = dpzVideos(html);
     if (vids.length) {
         setResult([{
@@ -339,10 +310,11 @@ var secParse = _ => {
     }]);
 };
 
-// v12: 排行榜差异化二级解析全部内联在 dpzOpenFn 的 lazyRule 里（内容+MY_URL 识别 → 内联 fetch 子条目 → pics:// 合集）。
-//      ★铁律：dpzOpenFn 源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)内绝不可
-//      出现规则委派标记的字面量，否则客户端按该标记 split 会从中间截断 → 所有分类一起报
-//      「未结束的字符串字面量」（v11 全分类崩溃根因，已用真实 Hikerurl.js + 客户端切分复现）。
-//      历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 被二次序列化破坏 →
-//      v11 极简规则字符串仍因含标记字面量截断全部分类 → v12 改内联聚合。
+// v13（最终）: 排行榜分类用列表层 MY_URL 含 category/mrcg 判断（用户明确给的标识），
+//     卡片直接给文章 URL → detail_find_rule(secParse) 在规则环境 fetch 子条目并用 image() 聚合 pics://。
+//     lazyRule 对目录页只原样返回文章 URL，不再自行聚合，彻底避开返回空串/序列化问题。
+//     ★铁律：dpzOpenFn 源码会被 $(url).lazyRule() 整段塞进每张卡片 URL，源码(含注释)内绝不可
+//     出现规则委派标记的字面量，否则客户端按该标记 split 会从中间截断 → 所有分类一起报「未结束的字符串字面量」。
+//     历史：v8 pageList 子页格式错误 → v9/v10 $(url).rule(fn) 回调 toString 被二次序列化破坏 →
+//     v11 极简规则字符串含标记字面量截断全部分类 → v12 lazyRule 内联聚合偶发链接为空 → v13 移到 detail 规则环境。
 
