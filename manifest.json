@@ -1,16 +1,9 @@
 [
   {
-    "pageList": [
-      {
-        "path": "dpzdir.html",
-        "title": "二级目录",
-        "col_type": "text_2",
-        "rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@02bc234e50f7738ef7533cb724eb25071c7df496/COMIC/dpz.js\"));dpzDirParse()"
-      }
-    ],
+    "pageList": [],
     "title": "吃瓜网",
     "author": "木子",
-    "version": 8,
+    "version": 9,
     "url": "https://dpz3pzoteix4e.cloudfront.net/fyclass/fypage/",
     "col_type": "movie_3",
     "class_name": "全部&今日吃瓜&吃瓜排行榜&撸管精品&热搜吃瓜&每日大赛&黄果短剧&网黄达人&HaiJiaoLuanLun&反差校花&网红黑料&探花视频&独家爆料&佳片有约&动漫乐园&JiQingTouPai&社会百科&私密小说",
@@ -21,13 +14,13 @@
     "sort_url": "",
     "year_name": "",
     "year_url": "",
-    "find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@02bc234e50f7738ef7533cb724eb25071c7df496/COMIC/dpz.js\"));baseParse()",
+    "find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@1497a0283409aefcc6d73fa6265957335b33d74c/COMIC/dpz.js\"));baseParse()",
     "search_url": "https://dpz3pzoteix4e.cloudfront.net/?s=**",
-    "searchFind": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@02bc234e50f7738ef7533cb724eb25071c7df496/COMIC/dpz.js\"));searchParse()",
+    "searchFind": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@1497a0283409aefcc6d73fa6265957335b33d74c/COMIC/dpz.js\"));searchParse()",
     "detail_col_type": "movie_1",
-    "detail_find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@02bc234e50f7738ef7533cb724eb25071c7df496/COMIC/dpz.js\"));secParse()",
+    "detail_find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@1497a0283409aefcc6d73fa6265957335b33d74c/COMIC/dpz.js\"));secParse()",
     "sdetail_col_type": "movie_1",
-    "sdetail_find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@02bc234e50f7738ef7533cb724eb25071c7df496/COMIC/dpz.js\"));secParse()",
+    "sdetail_find_rule": "js:eval(fetch(\"https://cdn.jsdelivr.net/gh/LiSei-79/hikerviewRules@1497a0283409aefcc6d73fa6265957335b33d74c/COMIC/dpz.js\"));secParse()",
     "group": "📷写真",
     "type": "picture",
     "ua": "mobile",
