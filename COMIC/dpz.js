@@ -149,7 +149,11 @@ var dpzOpenFn = _ => {
                 dirList.push({title: dt, url: du, col_type: 'text_2', desc: '二级目录 · 点击进入'});
             }
         }
-        if (dirList.length >= 2) return dirList;
+        if (dirList.length >= 2) {
+            // ★v8: lazyRule 的返回值只能是一个链接，不能是数组；数组会被客户端当成未知链接字符串。
+            // 正确做法：跳到本规则 pageList 里的子页面，由子页面规则调用 dpzDirParse() 输出二级列表。
+            return 'hiker://page/dpzdir.html?rule=吃瓜网&url=' + u;
+        }
         // 1) 视频优先：data-config 里的 "video":{"url":"..."}，还原 \/ 与 \u0068
         var vre = /"video":\{"url":"([^"]+)"/g;
         var vm;
@@ -211,7 +215,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: 'v7 · 优先播放视频 · 无视频看图集',
+                desc: 'v8 · 优先播放视频 · 无视频看图集',
             });
         }
     });
@@ -270,4 +274,31 @@ var secParse = _ => {
         col_type: 'movie_1',
         desc: imgs.length + '张 · 点击进入图集',
     }]);
+};
+
+// ★v8 子页面专用：hiker://page/dpzdir.html?rule=吃瓜网&url=<文章链接>
+// 只负责把排行榜/合集文章里的多个 btn-primary 子链接展开成真正的二级列表。
+// 子页面规则环境支持 setResult，不能用 lazyRule 返回数组（客户端只会当链接字符串）。
+var dpzDirParse = _ => {
+    var html = String(getResCode() || '');
+    var u = String(MY_URL || '');
+    if (!html || (html.indexOf('/archives/') < 0 && u.indexOf('http') === 0)) {
+        try { html = String(fetch(u, {headers: {'User-Agent': 'Mozilla/5.0'}}) || ''); } catch (e) {}
+    }
+    var start = html.indexOf('class="post-content" itemprop="articleBody"');
+    if (start < 0) start = html.indexOf('itemprop="articleBody"');
+    var body = start >= 0 ? html.substring(start) : html;
+    var end = body.indexOf('ssp-article-bottom-banner');
+    if (end > 0) body = body.substring(0, end);
+    var re = /<a[^>]*href="([^"]*\/archives\/\d+\/)"[^>]*class="[^"]*btn-primary[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
+    var m;
+    var d = [];
+    var seen = {};
+    while ((m = re.exec(body)) !== null) {
+        var du = String(m[1]).split('\\/').join('/');
+        if (du.indexOf('http') !== 0) du = 'https://dpz3pzoteix4e.cloudfront.net' + (du.indexOf('/') === 0 ? du : '/' + du);
+        var dt = String(m[2]).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+        if (dt && !seen[du]) { seen[du] = 1; d.push({title: dt, url: du, col_type: 'text_2', desc: '二级目录 · 点击进入'}); }
+    }
+    setResult(d);
 };
