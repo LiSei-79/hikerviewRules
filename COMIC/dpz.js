@@ -18,13 +18,53 @@ var dpzListHtml = _ => {
     return html;
 };
 
-// 图片解密回调（$(url).image(fn) 生成 url@headers={}@js=(...)()）：input 为 InputStream，返回必须是 InputStream
-// 站点 AES-128-CBC key=f5d965df75336270 iv=97b60394abc2fbe1（CryptoJS CBC + Pkcs7），key≠iv，
-// 所以内置 aesDecode('key',input) 无 IV 参数必然解出乱码 —— 这是上一版封面仍裂的根因。
-// 按官方示例用 JavaImporter + FileUtil.toBytes/toInputStream，解密用海阔内置 getCryptoJS()，
-// 出参前校验 JPEG/PNG 魔数，任何环节失败都原样返回 input（不比原来更差）。
-// ★ 此函数会被序列化到独立环境，禁止引用外部变量，禁止块级声明关键字，禁止 && （会破坏 pics:// 分割）。
+// 图片解密回调 v4（$(url).image(fn) 生成 url@headers={}@js=(...)()）：input 为 InputStream，返回必须是 InputStream
+// ★ v3 真机仍空白的根因猜测：getCryptoJS() 在 @js= 回调环境未注入，或 java.lang.reflect.Array.newInstance 不可用，
+//   任一失败都会 catch 后原样返回加密字节 → 空白。v4 把这两个依赖全干掉：
+//   ① 用开心漫已验证可跑的纯 JS AES-128-CBC（key=f5d965df75336270, iv=97b60394abc2fbe1, Pkcs7）
+//   ② 解密后原地写回 FileUtil.toBytes(input) 拿到的同一个 Java byte[]，不再新建 byte[]；
+//      明文比密文短 1~16 字节，尾部补 0，JPEG/PNG 解码器忽略 EOI 后字节。
+//   全程只依赖官方示例的两个 API：FileUtil.toBytes / FileUtil.toInputStream。
+// ★ 独立环境：零外部变量、零块级声明关键字、源码禁 && （会破坏 pics:// 分割）。
 var dpzImgDecodeFn = _ => {
+    var dpzGmul = (a, b) => { var r = 0; for (var k = 0; k < 8; k++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+    var dpzRotl = (x, n) => ((x << n) | (x >> (8 - n))) & 255;
+    var dpzPow = (a, n) => { var r = 1; while (n) { if (n & 1) r = dpzGmul(r, a); a = dpzGmul(a, a); n >>= 1; } return r; };
+    var dpzS = new Array(256), dpzIS = new Array(256);
+    var dpzI = 0;
+    for (; dpzI < 256; dpzI++) { var dpzInv = dpzI === 0 ? 0 : dpzPow(dpzI, 254); dpzS[dpzI] = dpzInv ^ dpzRotl(dpzInv, 1) ^ dpzRotl(dpzInv, 2) ^ dpzRotl(dpzInv, 3) ^ dpzRotl(dpzInv, 4) ^ 99; }
+    for (dpzI = 0; dpzI < 256; dpzI++) dpzIS[dpzS[dpzI]] = dpzI;
+    var dpzRcon = [1, 2, 4, 8, 16, 32, 64, 128, 27, 54];
+    var dpzExpand = key => {
+        var w = [];
+        for (var k = 0; k < 16; k++) w[k] = key[k];
+        for (var k = 16; k < 176; k += 4) {
+            var t = [w[k-4], w[k-3], w[k-2], w[k-1]];
+            if (k % 16 === 0) { var ro = [t[1], t[2], t[3], t[0]]; t = [dpzS[ro[0]] ^ dpzRcon[k/16-1], dpzS[ro[1]], dpzS[ro[2]], dpzS[ro[3]]]; }
+            w[k] = w[k-16] ^ t[0]; w[k+1] = w[k-15] ^ t[1]; w[k+2] = w[k-14] ^ t[2]; w[k+3] = w[k-13] ^ t[3];
+        }
+        return w;
+    };
+    var dpzDecBlock = (w, blk) => {
+        var s = blk.slice();
+        for (var k = 0; k < 16; k++) s[k] ^= w[160+k];
+        for (var rnd = 9; rnd >= 1; rnd--) {
+            for (var k = 0; k < 16; k++) s[k] = dpzIS[s[k]];
+            for (var r = 1; r < 4; r++) { var row = [s[r], s[r+4], s[r+8], s[r+12]]; for (var c = 0; c < 4; c++) s[r+4*c] = row[(c-r+4)%4]; }
+            for (var k = 0; k < 16; k++) s[k] ^= w[rnd*16+k];
+            for (var c = 0; c < 4; c++) {
+                var a0=s[4*c], a1=s[4*c+1], a2=s[4*c+2], a3=s[4*c+3];
+                s[4*c]   = dpzGmul(a0,14)^dpzGmul(a1,11)^dpzGmul(a2,13)^dpzGmul(a3,9);
+                s[4*c+1] = dpzGmul(a0,9)^dpzGmul(a1,14)^dpzGmul(a2,11)^dpzGmul(a3,13);
+                s[4*c+2] = dpzGmul(a0,13)^dpzGmul(a1,9)^dpzGmul(a2,14)^dpzGmul(a3,11);
+                s[4*c+3] = dpzGmul(a0,11)^dpzGmul(a1,13)^dpzGmul(a2,9)^dpzGmul(a3,14);
+            }
+        }
+        for (var k = 0; k < 16; k++) s[k] = dpzIS[s[k]];
+        for (var r = 1; r < 4; r++) { var row = [s[r], s[r+4], s[r+8], s[r+12]]; for (var c = 0; c < 4; c++) s[r+4*c] = row[(c-r+4)%4]; }
+        for (var k = 0; k < 16; k++) s[k] ^= w[k];
+        return s;
+    };
     var dpzJi = new JavaImporter();
     dpzJi.importPackage(Packages.com.example.hikerview.utils);
     with (dpzJi) {
@@ -32,31 +72,34 @@ var dpzImgDecodeFn = _ => {
         var dpzN = dpzRaw.length;
         if (dpzN < 32) return input;
         var dpzArr = [];
-        var dpzI = 0;
-        for (; dpzI < dpzN; dpzI++) dpzArr.push(dpzRaw[dpzI] & 255);
+        for (dpzI = 0; dpzI < dpzN; dpzI++) dpzArr.push(dpzRaw[dpzI] & 255);
         var dpzOut = [];
         try {
-            eval(getCryptoJS());
-            var dpzCt = CryptoJS.lib.WordArray.create(dpzArr);
-            var dpzDec = CryptoJS.AES.decrypt({ciphertext: dpzCt},
-                CryptoJS.enc.Utf8.parse('f5d965df75336270'),
-                {iv: CryptoJS.enc.Utf8.parse('97b60394abc2fbe1'),
-                 mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7});
-            var dpzSig = dpzDec.sigBytes;
-            var dpzWords = dpzDec.words;
-            for (dpzI = 0; dpzI < dpzSig; dpzI++) {
-                dpzOut.push((dpzWords[dpzI >>> 2] >>> (24 - (dpzI % 4) * 8)) & 255);
+            var dpzKs = 'f5d965df75336270', dpzKey = [];
+            for (dpzI = 0; dpzI < 16; dpzI++) dpzKey.push(dpzKs.charCodeAt(dpzI));
+            var dpzVs = '97b60394abc2fbe1', dpzPrev = [];
+            for (dpzI = 0; dpzI < 16; dpzI++) dpzPrev.push(dpzVs.charCodeAt(dpzI));
+            var dpzW = dpzExpand(dpzKey);
+            for (var dpzOff = 0; dpzOff < dpzArr.length; dpzOff += 16) {
+                var dpzBlk = dpzArr.slice(dpzOff, dpzOff + 16);
+                var dpzDec = dpzDecBlock(dpzW, dpzBlk);
+                for (var dpzJ = 0; dpzJ < 16; dpzJ++) dpzOut.push(dpzDec[dpzJ] ^ dpzPrev[dpzJ]);
+                dpzPrev = dpzBlk;
             }
+            var dpzPad = dpzOut[dpzOut.length - 1];
+            if (dpzPad > 0) { if (dpzPad <= 16) dpzOut.length = dpzOut.length - dpzPad; }
         } catch (e) { return input; }
         var dpzHead = dpzOut[0] + ',' + dpzOut[1] + ',' + dpzOut[2] + ',' + dpzOut[3];
-        var dpzJpeg = dpzHead.indexOf('255,216,255') === 0;
-        var dpzPng = dpzHead.indexOf('137,80,78,71') === 0;
-        var dpzOk = dpzJpeg ? 1 : 0;
-        if (dpzPng) dpzOk = 1;
+        var dpzOk = 0;
+        if (dpzHead.indexOf('255,216,255') === 0) dpzOk = 1;
+        if (dpzHead.indexOf('137,80,78,71') === 0) dpzOk = 1;
         if (!dpzOk) return input;
-        var dpzBytes = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, dpzOut.length);
-        for (dpzI = 0; dpzI < dpzOut.length; dpzI++) dpzBytes[dpzI] = dpzOut[dpzI];
-        return FileUtil.toInputStream(dpzBytes);
+        for (dpzI = 0; dpzI < dpzN; dpzI++) {
+            var dpzByte = dpzI < dpzOut.length ? dpzOut[dpzI] : 0;
+            if (dpzByte > 127) dpzByte = dpzByte - 256;
+            dpzRaw[dpzI] = dpzByte;
+        }
+        return FileUtil.toInputStream(dpzRaw);
     }
 };
 
@@ -153,7 +196,7 @@ var dpzListParse = _ => {
                 pic_url: cover,
                 img: cover,
                 col_type: 'movie_3',
-                desc: '优先播放视频 · 无视频看图集',
+                desc: 'v4 · 优先播放视频 · 无视频看图集',
             });
         }
     });
