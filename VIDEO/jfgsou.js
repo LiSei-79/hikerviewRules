@@ -1,13 +1,41 @@
 // X云搜 海阔视界新版规则（搜索 + 视频解析）
 // 铁律：零块级声明，全 var；同名变量唯一；回调零外部依赖
 var JF_HOST = 'https://xn---jfgsoucom-4s2r687bes0e8b8dk65a.jfgsou-com.com';
+var JF_PAGES = 5; // 一次搜索抓取的页数，每页约24条
 
 var jfDecode = s => String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
 
 // 首页/分类（用户不需要，留空）
 var baseParse = _ => setResult([]);
 
-// 搜索：解析 /search?q= 的 video-card 卡片
+// 播放回调（lazyRule 序列化到独立环境，host/参数全内联，零外部依赖）
+var jfPlayFn = () => {
+    var id = String(input || '');
+    var mm = /\/video\/(\d+)/.exec(id);
+    if (mm) id = mm[1];
+    var out = '';
+    try {
+        var pj = JSON.parse(fetch('https://pd.xsocdn.com/data/v1/play/' + id + '.json', {headers: {'Accept': 'application/json'}}));
+        var lines = (pj && pj.lines) || [];
+        var domains = {};
+        var dmu = (pj && pj.domain_map_url) || '';
+        if (dmu) {
+            try { var dj = JSON.parse(fetch(dmu, {headers: {'Accept': 'application/json'}})); domains = (dj && dj.domains) || {}; } catch (e) {}
+        }
+        if (lines.length) {
+            var ln = lines[0];
+            var oh = String(ln.host || '').toLowerCase();
+            var ov = domains[oh] || {};
+            var sch = String(ov.scheme || ln.scheme || 'https');
+            var hst = String(ov.host || oh);
+            var pth = String(ln.path || '');
+            if (sch.indexOf('http') === 0 && hst && pth.indexOf('/') === 0) out = sch + '://' + hst + pth;
+        }
+    } catch (e) {}
+    return out;
+};
+
+// 搜索：循环抓多页（翻页），video-card 卡片，链接挂 lazyRule 直接解析播放
 var searchParse = _ => {
     var d = [], seen = {};
     var kw = '';
@@ -18,41 +46,52 @@ var searchParse = _ => {
     } catch (e) {}
     if (!kw && typeof input === 'string') kw = input;
     if (!kw) { setResult(d); return; }
-    var page = 1;
-    try { if (MY_PAGE && MY_PAGE > 1) page = MY_PAGE; } catch (e) {}
-    var html = '';
-    try { html = String(getResCode() || ''); } catch (e) {}
-    if (page > 1 || html.indexOf('video-card') < 0) {
-        var surl = JF_HOST + '/search?q=' + encodeURIComponent(kw) + (page > 1 ? '&page=' + page : '');
-        try { html = String(fetch(surl, {headers: {'User-Agent': 'Mozilla/5.0'}})); } catch (e) {}
+    var start = 1;
+    try { if (MY_PAGE && MY_PAGE > 1) start = MY_PAGE; } catch (e) {}
+    for (var pg = start; pg < start + JF_PAGES; pg++) {
+        var html = '';
+        try {
+            if (pg === 1) html = String(getResCode() || '');
+            if (!html || html.indexOf('video-card') < 0) {
+                html = String(fetch(JF_HOST + '/search?q=' + encodeURIComponent(kw) + '&page=' + pg, {headers: {'User-Agent': 'Mozilla/5.0'}}));
+            }
+        } catch (e) {}
+        if (!html || html.indexOf('video-card') < 0) break; // 无更多结果，停止
+        var blocks = html.match(/<article class="video-card">[\s\S]*?<\/article>/g) || [];
+        blocks.forEach(function (b) {
+            var um = /class="video-thumb"[^>]*href="(\/video\/\d+)"/.exec(b);
+            if (!um) um = /href="(\/video\/\d+)"/.exec(b);
+            var vid = um ? um[1] : '';
+            var tm = /<h3><a[^>]*href="[^"]*"[^>]*>([\s\S]*?)<\/a><\/h3>/.exec(b);
+            var title = tm ? tm[1].replace(/<[^>]+>/g, '').replace(/_ title=[\s\S]*$/, '').trim() : '';
+            title = jfDecode(title);
+            var pm = /data-source-src="([^"]+)"/.exec(b);
+            if (!pm) pm = /data-poster-src="([^"]+)"/.exec(b);
+            if (!pm) pm = /<img[^>]*src="([^"]+)"/.exec(b);
+            var pic = pm ? pm[1] : '';
+            if (pic && pic.indexOf('/assets/') === 0) pic = '';
+            var cm = /class="card-meta">\s*<span>([^<]*)<\/span>/.exec(b);
+            var cat = cm ? jfDecode(cm[1].trim()) : '';
+            var dm = /duration-badge[\s\S]*?<\/i>([^<]*)</.exec(b);
+            var dur = dm ? dm[1].trim() : '';
+            if (!vid || !title) return;
+            var url = JF_HOST + vid;
+            if (seen[url]) return;
+            seen[url] = 1;
+            // 卡片链接挂 lazyRule：点击直接解析 m3u8 播放，不再进详情页
+            d.push({
+                title: title,
+                url: $(vid).lazyRule(jfPlayFn),
+                pic_url: pic, img: pic,
+                col_type: 'movie_3',
+                desc: (cat ? cat + ' · ' : '') + dur,
+            });
+        });
     }
-    var blocks = html.match(/<article class="video-card">[\s\S]*?<\/article>/g) || [];
-    blocks.forEach(function (b) {
-        var um = /class="video-thumb"[^>]*href="(\/video\/\d+)"/.exec(b);
-        if (!um) um = /href="(\/video\/\d+)"/.exec(b);
-        var vid = um ? um[1] : '';
-        var tm = /<h3><a[^>]*href="[^"]*"[^>]*>([\s\S]*?)<\/a><\/h3>/.exec(b);
-        var title = tm ? tm[1].replace(/<[^>]+>/g, '').replace(/_ title=[\s\S]*$/, '').trim() : '';
-        title = jfDecode(title);
-        var pm = /data-source-src="([^"]+)"/.exec(b);
-        if (!pm) pm = /data-poster-src="([^"]+)"/.exec(b);
-        if (!pm) pm = /<img[^>]*src="([^"]+)"/.exec(b);
-        var pic = pm ? pm[1] : '';
-        if (pic && pic.indexOf('/assets/') === 0) pic = '';
-        var cm = /class="card-meta">\s*<span>([^<]*)<\/span>/.exec(b);
-        var cat = cm ? jfDecode(cm[1].trim()) : '';
-        var dm = /duration-badge[\s\S]*?<\/i>([^<]*)</.exec(b);
-        var dur = dm ? dm[1].trim() : '';
-        if (!vid || !title) return;
-        var url = JF_HOST + vid;
-        if (seen[url]) return;
-        seen[url] = 1;
-        d.push({title: title, url: url, pic_url: pic, img: pic, col_type: 'movie_3', desc: (cat ? cat + ' · ' : '') + dur});
-    });
     setResult(d);
 };
 
-// 详情 + 播放解析：从详情页 data-play-data-url 取 play JSON，拼 m3u8
+// 详情兜底（直接打开详情页 URL 时）：出详情头 + 立即播放项
 var secParse = _ => {
     var d = [];
     var html = '';
