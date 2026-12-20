@@ -131,6 +131,18 @@ var gmul = (a, b) => { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= 
 // 首页：latest.json
 var baseParse = _ => {
     var d = [];
+    // 分类切换也走 find_rule：MY_URL 含 /category/ID 时改用分类 JSON
+    var cm = String(MY_URL || '').match(/category[/](\d+)/);
+    if (cm) {
+        var cpg = 1;
+        try { cpg = parseInt(MY_PAGE) || 1; } catch (e) {}
+        var craw = '';
+        try { craw = String(fetch(J8_BASE + '/category/' + cm[1] + '-' + cpg + '.json', {headers: {'User-Agent': 'Mozilla/5.0'}})); } catch (e) {}
+        var cj = j8Dec(craw);
+        if (cj && cj.data) { cj.data.forEach(function (it) { d.push(j8Card(it)); }); }
+        setResult(d);
+        return;
+    }
     var raw = '';
     try { raw = String(fetch(J8_BASE + '/latest.json', {headers: {'User-Agent': 'Mozilla/5.0'}})); } catch (e) {}
     var j = j8Dec(raw);
