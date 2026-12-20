@@ -117,7 +117,9 @@ var j8Enc = function (s) { return j8CbcEnc(String(s || '')); };
 // 拼卡片：id 拼成完整视频 URL 再挂懒回调
 var j8Card = function (it) {
     var id = String(it.id || '');
-    var d = {title: String(it.title || '视频'), url: $(J8_SITE + '/video/' + id).lazyRule(playFn), pic_url: String(it.titlepic || ''), img: String(it.titlepic || ''), col_type: 'movie_3', desc: ''};
+    // 站点 titlepic 是 cover.txt（data:image base64 文本），同路径 cover.jpg 才是真图
+    var pic = String(it.titlepic || '').replace(/\.txt(?=[?#]|$)/, '.jpg');
+    var d = {title: String(it.title || '视频'), url: $(J8_SITE + '/video/' + id).lazyRule(playFn), pic_url: pic, img: pic, col_type: 'movie_3', desc: ''};
     if (it.newstime) { try { var dt = new Date(it.newstime * 1000); d.desc = dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2); } catch (e) {} }
     return d;
 };
@@ -252,7 +254,8 @@ var secParse = _ => {
     try { raw = String(fetch(J8_BASE + '/video/' + id[1] + '.json', {headers: {'User-Agent': 'Mozilla/5.0'}})); } catch (e) {}
     var j = j8Dec(raw);
     if (j) {
-        d.push({title: String(j.title || '视频'), url: String(j.mp4 || j.m3u8 || ''), pic_url: String(j.titlepic || ''), img: String(j.titlepic || ''), desc: j.category_name || '', col_type: 'movie_1'});
+        var pic = String(j.titlepic || '').replace(/\.txt(?=[?#]|$)/, '.jpg');
+        d.push({title: String(j.title || '视频'), url: String(j.mp4 || j.m3u8 || ''), pic_url: pic, img: pic, desc: j.category_name || '', col_type: 'movie_1'});
     }
     setResult(d);
 };
