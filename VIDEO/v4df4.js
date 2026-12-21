@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 5;
+var V4_VER = 6;
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
 var v4Mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
@@ -94,23 +94,66 @@ var v4Api = function (path, data) {
     return r || {};
 };
 
-// ===== 封面解密：AES-128-ECB，key=46cc793c53dc451b，返回 data:image/jpeg;base64,... =====
+// ===== 封面解密 v6 =====
+// ★实测：.aes 文件内容是 base64 文本(ASCII)，解一层出密文，AES-128-ECB(key=46cc793c53dc451b)
+//   再解出明文字符串 'data:image/jpeg;base64,/9j/...'，取逗号后再解一层 base64 才是 JPEG 字节。
+// 严格照 dpz.js 已验证结构：JavaImporter+importPackage+with，byte[] 用 reflect 构造，带彩色诊断块。
 var v4ImgFn = function () {
+    var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    var dB64 = function (str) {
+        var out = [], buf = 0, bits = 0;
+        for (var i = 0; i < str.length; i++) {
+            var ch = str.charAt(i);
+            if (ch === '=') break;
+            var v = T.indexOf(ch);
+            if (v < 0) continue;
+            buf = (buf << 6) | v; bits += 6;
+            if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
+        }
+        return out;
+    };
+    // 1x1 诊断图：红=解密异常，蓝=非图片
+    var RED = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082';
+    var BLUE = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082';
     var ji = new JavaImporter();
     ji.importPackage(Packages.com.example.hikerview.utils);
     ji.importPackage(Packages.javax.crypto);
     ji.importPackage(Packages.javax.crypto.spec);
     with (ji) {
+        var mark = function (hex) {
+            try {
+                var b = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, hex.length / 2);
+                for (var i = 0; i < hex.length / 2; i++) b[i] = parseInt(hex.substr(i * 2, 2), 16);
+                return FileUtil.toInputStream(b);
+            } catch (e) { return input; }
+        };
         try {
-            var encBytes = FileUtil.toBytes(input);
+            var rawBytes = FileUtil.toBytes(input);
+            if (!rawBytes || rawBytes.length < 32) return mark(RED);
+            var txt = '';
+            for (var ti = 0; ti < rawBytes.length; ti++) txt += String.fromCharCode(rawBytes[ti] & 255);
+            var ct = dB64(txt);
+            if (ct.length < 32) return mark(RED);
+            var ctb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, ct.length);
+            for (var ci = 0; ci < ct.length; ci++) ctb[ci] = ct[ci];
             var k = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
             var ks = '46cc793c53dc451b';
-            for (var i = 0; i < 16; i++) k[i] = ks.charCodeAt(i);
+            for (var ki = 0; ki < 16; ki++) k[ki] = ks.charCodeAt(ki);
             var cip = Cipher.getInstance('AES/ECB/PKCS5Padding');
             cip.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, 'AES'));
-            var plain = cip.doFinal(encBytes);
-            return FileUtil.toInputStream(plain);
-        } catch (e) { return input; }
+            var plainBytes = cip.doFinal(ctb);
+            var plain = '';
+            for (var pi = 0; pi < plainBytes.length; pi++) plain += String.fromCharCode(plainBytes[pi] & 255);
+            var comma = plain.indexOf(',');
+            if (comma < 0) return mark(BLUE);
+            var jpg = dB64(plain.substring(comma + 1));
+            if (jpg.length < 32) return mark(BLUE);
+            var jpgb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, jpg.length);
+            for (var ji2 = 0; ji2 < jpg.length; ji2++) jpgb[ji2] = jpg[ji2];
+            var a = jpg[0], b = jpg[1], c = jpg[2];
+            if (!(a === 255 && b === 216 && c === 255) && !(a === 137 && b === 80 && c === 78)) return mark(BLUE);
+            return FileUtil.toInputStream(jpgb);
+        } catch (e) { return mark(RED); }
     }
 };
 var v4Pic = function (u) {
@@ -172,7 +215,7 @@ var baseParse = _ => {
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v5 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v6 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -189,7 +232,7 @@ var searchParse = _ => {
     var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
     var arr = res.infos || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v5 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v6 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -263,9 +306,19 @@ var v4PlayFn = function () {
         var id = parseInt(mm[1], 10);
         var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = {endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))};
-        var raw = fetch(V4API + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
-        var j = JSON.parse(String(raw));
-        if (!j || j.code !== 0 || !j.data || !j.data.url) return '';
+        var j = null, raw = '';
+        var hosts = [V4API, 'https://a542.cdq5u.com'];
+        for (var hi = 0; hi < hosts.length; hi++) {
+            try {
+                raw = fetch(hosts[hi] + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
+                j = JSON.parse(String(raw));
+            } catch (e) { j = null; }
+            if (j && j.code === 0 && j.data && j.data.url) break;
+        }
+        if (!j || j.code !== 0 || !j.data || !j.data.url) {
+            var diag = 'code=' + (j ? j.code : 'null') + ',raw=' + String(raw).slice(0, 40);
+            return 'https://www.v4df4.com/play-error?d=' + encodeURIComponent(diag);
+        }
         var purl = j.data.url;
         var parts = purl.split('?');
         var qs = parts[1] || '';
@@ -340,7 +393,7 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v5', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v6', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -404,9 +457,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v5', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v6', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v5', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v6', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
