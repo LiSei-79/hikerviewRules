@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 14;
+var V4_VER = 15;
 // ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
@@ -217,7 +217,7 @@ var v4Pic = function (u) {
     if (!p) return '';
     // cache-buster：换海阔图片缓存 key，破早期裂图缓存（dpz.js 已验证）
     var pv = p;
-    if (pv.indexOf('?') < 0) pv = pv + '?v=14'; else pv = pv + '&v=14';
+    if (pv.indexOf('?') < 0) pv = pv + '?v=15'; else pv = pv + '&v=15';
     try {
         var linked = String($(pv).image(v4ImgDecodeFn)).replace(/\s*\n\s*/g, ' ');
         if (linked && linked.indexOf('@js=') >= 0) return linked;
@@ -274,6 +274,27 @@ var baseParse = _ => {
         }
         setResult(d); return;
     }
+    // ===== v15：专题列表（一级）—— 卡片给裸URL进secParse，展开subjectId视频 =====
+    if (cls === 'topic') {
+        var tj = v4Api('/subject/list', {page: page, length: 20});
+        var tl = tj.list || [];
+        for (var ti = 0; ti < tl.length; ti++) {
+            var st = tl[ti]; var sid = st.id; if (!sid) continue;
+            var spic = v4Pic(st.coverImgUrl || st.backgroundImgUrl || '');
+            d.push({title: String(st.name || '专题'), url: V4_SITE + '/topic/' + sid, pic_url: spic, img: spic, col_type: 'movie_3', desc: 'v15 专题 ' + String(st.description || '').slice(0,60)});
+        }
+        setResult(d); return;
+    }
+    // ===== v15：传媒列表（一级）—— 11个传媒公司tag，卡片给裸URL进secParse =====
+    if (cls === 'media') {
+        var mts = [['兔子先生',1],['麻豆传媒',2],['精东影业',3],['天美传媒',4],['蜜桃传媒',5],['星空传媒',6],['水果派',7],['JVID传媒',8],['佳丽传媒',9],['其他传媒',10],['91制片厂',11]];
+        var mi = (page - 1) * 20;
+        for (var mk = 0; mk < mts.length; mk++) {
+            var mn = mts[mk][0], mt = mts[mk][1];
+            d.push({title: mn, url: V4_SITE + '/media/' + mt, col_type: 'text_2', desc: 'v15 传媒 · 点开看视频'});
+        }
+        setResult(d); return;
+    }
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
@@ -296,6 +317,16 @@ var searchParse = _ => {
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
     if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v10 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
+};
+
+// ===== v15：二级列表页码（MY_URL 末尾 /数字，默认1）=====
+var pageNo = function (u) {
+    var mm = String(u || '').match(/\/(\d+)(?:\?|$|\/\d*$)/);
+    var n = mm ? parseInt(mm[1], 10) : 1;
+    // 若命中了 id 段（topic/media 后第一段），再往后找页码
+    var parts = String(u || '').split('/').filter(function(x){return x && /^\d+$/.test(x);});
+    if (parts.length >= 2) n = parseInt(parts[1], 10);
+    return (n && n > 0) ? n : 1;
 };
 
 // ===== 详情：影片信息 + 试看/解锁播放 =====
@@ -324,6 +355,28 @@ var secParse = _ => {
             var pic2 = v4Pic(it2.coverImgUrl || '');
             out2.push({title: String(it2.name||'视频'), url: $(V4_SITE+'/play/video/'+vid).lazyRule(v4PlayFn), pic_url:pic2, img:pic2, desc:'v14 点开播放', col_type:'movie_3'}); }
         setResult(out2); return;
+    }
+    // ===== v15：专题二级 —— /topic/{subjectId} 展开该专题视频 =====
+    var tp = u.match(/\/topic\/(\d+)/);
+    if (tp) {
+        var tv = v4Api('/videos/getList', {page: pageNo(u), length: 20, offset: (pageNo(u)-1)*20, orderType: 8, subjectId: parseInt(tp[1],10)});
+        var tarr = tv.list || [];
+        var tout = [{title: '专题视频', desc: tarr.length + '部', col_type:'text_2'}];
+        for (var tvi=0; tvi<tarr.length; tvi++) { var tvit=tarr[tvi]; if(!tvit.id) continue;
+            var tpic = v4Pic(tvit.coverImgUrl || '');
+            tout.push({title: String(tvit.name||'视频'), url: $(V4_SITE+'/play/video/'+tvit.id).lazyRule(v4PlayFn), pic_url:tpic, img:tpic, desc:'v15 点开播放', col_type:'movie_3'}); }
+        setResult(tout); return;
+    }
+    // ===== v15：传媒二级 —— /media/{tagId} 展开该传媒公司视频 =====
+    var md = u.match(/\/media\/(\d+)/);
+    if (md) {
+        var mv = v4Api('/videos/getList', {page: pageNo(u), length: 20, offset: (pageNo(u)-1)*20, typeIds:[], orderType:3, payType:[1,3,4], tagIds:[parseInt(md[1],10)], subTagIds:[], subTypeIds:[]});
+        var marr = mv.list || [];
+        var mout = [{title: '传媒视频', desc: marr.length + '部', col_type:'text_2'}];
+        for (var mvi=0; mvi<marr.length; mvi++) { var mvit=marr[mvi]; if(!mvit.id) continue;
+            var mpic = v4Pic(mvit.coverImgUrl || '');
+            mout.push({title: String(mvit.name||'视频'), url: $(V4_SITE+'/play/video/'+mvit.id).lazyRule(v4PlayFn), pic_url:mpic, img:mpic, desc:'v15 点开播放', col_type:'movie_3'}); }
+        setResult(mout); return;
     }
     var im = u.match(/\/play\/video\/(\d+)/);
     if (!im) { setResult(d); return; }
