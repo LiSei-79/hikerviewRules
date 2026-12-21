@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 13;
+var V4_VER = 14;
 // ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
@@ -174,43 +174,36 @@ var v4Api = function (path, data) {
 // 回调契约：input(InputStream,含base64文本字节) -> 返回解密后JPEG的InputStream
 // 铁律：箭头函数 / 零外部变量 / 禁 && / Java原生Cipher / 红蓝诊断块 / 单行化由挂载处完成
 var v4ImgDecodeFn = _ => {
-    var v4Mark = v4Hex => { try { var v4Mb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 69); for (var v4Mi = 0; v4Mi < 69; v4Mi++) v4Mb[v4Mi] = parseInt(v4Hex.substr(v4Mi * 2, 2), 16); return FileUtil.toInputStream(v4Mb); } catch (v4Me) { return input; } };
     try {
         var v4Ji = new JavaImporter();
         v4Ji.importPackage(Packages.com.example.hikerview.utils);
         v4Ji.importPackage(Packages.javax.crypto);
         v4Ji.importPackage(Packages.javax.crypto.spec);
         with (v4Ji) {
+            var v4Mark = v4Hex => { try { var v4Mb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 69); for (var v4Mi = 0; v4Mi < 69; v4Mi++) v4Mb[v4Mi] = parseInt(v4Hex.substr(v4Mi * 2, 2), 16); return FileUtil.toInputStream(v4Mb); } catch (v4Me) { return input; } };
             try {
                 var v4Raw = FileUtil.toBytes(input);
                 if (!v4Raw || v4Raw.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
-                var v4Txt = '';
-                for (var v4Ti = 0; v4Ti < v4Raw.length; v4Ti++) v4Txt += String.fromCharCode(v4Raw[v4Ti] & 255);
-                var v4T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-                var v4Db = function (ss) { var o = [], buf = 0, bits = 0; for (var i = 0; i < ss.length; i++) { var ch = ss.charAt(i); if (ch === '=') break; var v = v4T.indexOf(ch); if (v < 0) continue; buf = (buf << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; o.push((buf >> bits) & 255); } } return o; };
-                var v4Ct = v4Db(v4Txt);
-                if (v4Ct.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63e86660000001a5008c1efa3c2a0000000049454e44ae426082');
-                var v4Ctb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Ct.length);
-                for (var v4Ci = 0; v4Ci < v4Ct.length; v4Ci++) v4Ctb[v4Ci] = v4Ct[v4Ci];
+                // Java 原生 base64 解码：base64文本字节 -> 密文字节（对齐 dpz，避免纯JS逐字符超时）
+                var v4Ct = Packages.android.util.Base64.decode(v4Raw, 0);
+                if (!v4Ct || v4Ct.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63e86660000001a5008c1efa3c2a0000000049454e44ae426082');
                 var v4Key = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
                 var v4Ks = '46cc793c53dc451b';
                 for (var v4Ki = 0; v4Ki < 16; v4Ki++) v4Key[v4Ki] = v4Ks.charCodeAt(v4Ki);
                 var v4Cip = Cipher.getInstance('AES/ECB/PKCS5Padding');
                 v4Cip.init(Cipher.DECRYPT_MODE, new SecretKeySpec(v4Key, 'AES'));
-                var v4P = v4Cip.doFinal(v4Ctb);
-                var v4Plain = '';
-                for (var v4Pi = 0; v4Pi < v4P.length; v4Pi++) v4Plain += String.fromCharCode(v4P[v4Pi] & 255);
+                var v4P = v4Cip.doFinal(v4Ct);
+                var v4Plain = new java.lang.String(v4P, 'UTF-8');
                 var v4Comma = v4Plain.indexOf(',');
                 if (v4Comma < 0) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
-                var v4Jpg = v4Db(v4Plain.substring(v4Comma + 1));
-                if (v4Jpg.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ff9f010004ff01ff5d7d02870000000049454e44ae426082');
-                var v4Jpgb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Jpg.length);
-                for (var v4Ji2 = 0; v4Ji2 < v4Jpg.length; v4Ji2++) v4Jpgb[v4Ji2] = v4Jpg[v4Ji2];
+                // Java 原生 base64 解码：data URI 的 JPEG 部分 -> JPEG 字节
+                var v4Jpg = Packages.android.util.Base64.decode(v4Plain.substring(v4Comma + 1), 0);
+                if (!v4Jpg || v4Jpg.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ff9f010004ff01ff5d7d02870000000049454e44ae426082');
                 var v4A = v4Jpg[0] & 255, v4B = v4Jpg[1] & 255, v4C = v4Jpg[2] & 255;
                 var v4Ok = 0;
                 if (v4A === 255) { if (v4B === 216) { if (v4C === 255) v4Ok = 1; } }
                 if (v4A === 137) { if (v4B === 80) { if (v4C === 78) v4Ok = 1; } }
-                if (v4Ok === 1) return FileUtil.toInputStream(v4Jpgb);
+                if (v4Ok === 1) return FileUtil.toInputStream(v4Jpg);
                 return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c6358a0f00100031401b1e12536620000000049454e44ae426082');
             } catch (v4Err) { return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8dfc300000419018cef41bc230000000049454e44ae426082'); }
         }
@@ -224,7 +217,7 @@ var v4Pic = function (u) {
     if (!p) return '';
     // cache-buster：换海阔图片缓存 key，破早期裂图缓存（dpz.js 已验证）
     var pv = p;
-    if (pv.indexOf('?') < 0) pv = pv + '?v=12'; else pv = pv + '&v=12';
+    if (pv.indexOf('?') < 0) pv = pv + '?v=14'; else pv = pv + '&v=14';
     try {
         var linked = String($(pv).image(v4ImgDecodeFn)).replace(/\s*\n\s*/g, ' ');
         if (linked && linked.indexOf('@js=') >= 0) return linked;
@@ -267,7 +260,7 @@ var baseParse = _ => {
         for (var pi = 0; pi < pl.length; pi++) {
             var it = pl[pi];
             var pic = v4Pic(it.coverImgUrl || '');
-            d.push({title: String(it.name || '量贩'), url: $(V4_SITE + '/videoPackageDet/' + it.videoPackageId).lazyRule(v4PkgFn), pic_url: pic, img: pic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 量贩 ' + (it.videoCount || 0) + '部'});
+            d.push({title: String(it.name || '量贩'), url: V4_SITE + '/videoPackageDet/' + it.videoPackageId, pic_url: pic, img: pic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 量贩 ' + (it.videoCount || 0) + '部'});
         }
         setResult(d); return;
     }
@@ -277,7 +270,7 @@ var baseParse = _ => {
         for (var gi = 0; gi < gl.length; gi++) {
             var gt = gl[gi];
             var gpic = v4Pic(gt.coverImgUrl || '');
-            d.push({title: String(gt.name || '合集'), url: $(V4_SITE + '/gather/' + (gt.gatherId || gt.id)).lazyRule(v4GatherFn), pic_url: gpic, img: gpic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 合集'});
+            d.push({title: String(gt.name || '合集'), url: V4_SITE + '/gather/' + (gt.gatherId || gt.id), pic_url: gpic, img: gpic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 合集'});
         }
         setResult(d); return;
     }
@@ -309,6 +302,29 @@ var searchParse = _ => {
 var secParse = _ => {
     var d = [];
     var u = String(MY_URL || '');
+    // ===== v14：量贩/合集二级目录（对齐 dpz 排行榜：只展开子链接,不聚合）=====
+    var pm = u.match(/\/videoPackageDet\/(\d+)/);
+    if (pm) {
+        var det = v4Api('/videoPackage/getDetail', {videoPackageId: parseInt(pm[1],10)});
+        var info = det.info || {};
+        var vs = info.videos || [];
+        var out = [{title: '量贩：' + String(info.name||''), desc: vs.length + '部 · ' + String(info.description||'').slice(0,80), col_type:'text_2'}];
+        for (var pi=0; pi<vs.length; pi++) { var it=vs[pi]; if(!it.id) continue;
+            var pic = v4Pic(it.coverImgUrl || '');
+            out.push({title: String(it.name||'视频'), url: $(V4_SITE+'/play/video/'+it.id).lazyRule(v4PlayFn), pic_url:pic, img:pic, desc:'v14 点开播放', col_type:'movie_3'}); }
+        setResult(out); return;
+    }
+    var gm = u.match(/\/gather\/(\d+)/);
+    if (gm) {
+        var det2 = v4Api('/gather/getDetail', {gatherId: parseInt(gm[1],10)});
+        var info2 = det2.info || {};
+        var vs2 = det2.list || info2.videos || [];
+        var out2 = [{title: '合集：' + String(info2.name||''), desc: vs2.length + '部', col_type:'text_2'}];
+        for (var gi=0; gi<vs2.length; gi++) { var it2=vs2[gi]; var vid=it2.id||it2.videoId; if(!vid) continue;
+            var pic2 = v4Pic(it2.coverImgUrl || '');
+            out2.push({title: String(it2.name||'视频'), url: $(V4_SITE+'/play/video/'+vid).lazyRule(v4PlayFn), pic_url:pic2, img:pic2, desc:'v14 点开播放', col_type:'movie_3'}); }
+        setResult(out2); return;
+    }
     var im = u.match(/\/play\/video\/(\d+)/);
     if (!im) { setResult(d); return; }
     var id = im[1];
