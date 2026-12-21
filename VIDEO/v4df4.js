@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 12;
+var V4_VER = 13;
 // ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
@@ -189,7 +189,7 @@ var v4ImgDecodeFn = _ => {
                 var v4T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
                 var v4Db = function (ss) { var o = [], buf = 0, bits = 0; for (var i = 0; i < ss.length; i++) { var ch = ss.charAt(i); if (ch === '=') break; var v = v4T.indexOf(ch); if (v < 0) continue; buf = (buf << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; o.push((buf >> bits) & 255); } } return o; };
                 var v4Ct = v4Db(v4Txt);
-                if (v4Ct.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
+                if (v4Ct.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63e86660000001a5008c1efa3c2a0000000049454e44ae426082');
                 var v4Ctb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Ct.length);
                 for (var v4Ci = 0; v4Ci < v4Ct.length; v4Ci++) v4Ctb[v4Ci] = v4Ct[v4Ci];
                 var v4Key = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
@@ -203,7 +203,7 @@ var v4ImgDecodeFn = _ => {
                 var v4Comma = v4Plain.indexOf(',');
                 if (v4Comma < 0) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
                 var v4Jpg = v4Db(v4Plain.substring(v4Comma + 1));
-                if (v4Jpg.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+                if (v4Jpg.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ff9f010004ff01ff5d7d02870000000049454e44ae426082');
                 var v4Jpgb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Jpg.length);
                 for (var v4Ji2 = 0; v4Ji2 < v4Jpg.length; v4Ji2++) v4Jpgb[v4Ji2] = v4Jpg[v4Ji2];
                 var v4A = v4Jpg[0] & 255, v4B = v4Jpg[1] & 255, v4C = v4Jpg[2] & 255;
@@ -211,8 +211,8 @@ var v4ImgDecodeFn = _ => {
                 if (v4A === 255) { if (v4B === 216) { if (v4C === 255) v4Ok = 1; } }
                 if (v4A === 137) { if (v4B === 80) { if (v4C === 78) v4Ok = 1; } }
                 if (v4Ok === 1) return FileUtil.toInputStream(v4Jpgb);
-                return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
-            } catch (v4Err) { return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082'); }
+                return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c6358a0f00100031401b1e12536620000000049454e44ae426082');
+            } catch (v4Err) { return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8dfc300000419018cef41bc230000000049454e44ae426082'); }
         }
     } catch (v4Err2) { return input; }
     return input;
@@ -272,7 +272,7 @@ var baseParse = _ => {
         setResult(d); return;
     }
     if (cls === 'gather') {
-        var gd = v4Api('/gather/getList', {page: page, length: 20, orderType: 1, type: 1});
+        var gd = v4Api('/gather/getList', {page: page, length: 20, gatherType: 1});
         var gl = gd.list || [];
         for (var gi = 0; gi < gl.length; gi++) {
             var gt = gl[gi];
@@ -576,7 +576,9 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v10', col_type:'text_2'}); }
+            var playUrl = SITE+'/play/video/'+it.id;
+            try { var pv = api('/videos/getPreUrl', {videoId: it.id}); var pu = String((pv&&pv.url)||''); if (pu) { var pb=pu.split('?')[0], pp=pu.indexOf('?')>=0?pu.split('?')[1].split('&'):[]; for (var q=0;q<pp.length;q++) { if (pp[q].indexOf('sign=')===0) { playUrl=pb+'?'+pp[q]; break; } } } } catch (pe) {}
+            res.push({title: String(it.name||'视频'), url: playUrl, desc: 'v13 点开播放', col_type:'movie_3'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -642,7 +644,9 @@ var v4GatherFn = function () {
         var vs = det.list || info.videos || info.list || [];
         var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v10', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v10', col_type:'text_2'}); }
+            var playUrl = SITE+'/play/video/'+id;
+            try { var pv = api('/videos/getPreUrl', {videoId: id}); var pu = String((pv&&pv.url)||''); if (pu) { var pb=pu.split('?')[0], pp=pu.indexOf('?')>=0?pu.split('?')[1].split('&'):[]; for (var q=0;q<pp.length;q++) { if (pp[q].indexOf('sign=')===0) { playUrl=pb+'?'+pp[q]; break; } } } } catch (pe) {}
+            res.push({title: String(it.name||'视频'), url: playUrl, desc: 'v13 点开播放', col_type:'movie_3'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
