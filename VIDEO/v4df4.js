@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 4;
+var V4_VER = 5;
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
 var v4Mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
@@ -74,11 +74,11 @@ var v4Aes = function (txt) {
     return v4B64E(out);
 };
 var v4Req = function (host, path, body) {
-    var bj = null; try { bj = JSON.parse(body); } catch (e) {}
+    var bj = body;
     var binfo = bj ? ('ed=' + String(bj.endata || '').length + ',et=' + String(bj.ents || '').length) : ('body=' + String(body).slice(0,40));
     var raw = '';
     try {
-        raw = fetch(host + path, {headers: {'Content-Type': 'application/json;charset=UTF-8;', 'Did': '1', 'source': '1', 'isShortChain': ''}, body: body, method: 'POST'});
+        raw = fetch(host + path, {headers: {'Content-Type': 'application/json', 'Did': '1', 'source': '1', 'isShortChain': ''}, body: body, method: 'POST'});
     } catch (e) { V4_DIAG = 'FETCH_ERR ' + String(e.message || e); return null; }
     var j = null;
     try { j = JSON.parse(String(raw)); } catch (e) { V4_DIAG = 'RAW ' + String(raw).slice(0, 60); return null; }
@@ -88,9 +88,9 @@ var v4Req = function (host, path, body) {
 var v4Api = function (path, data) {
     V4_DIAG = '';
     var now = Math.floor(new Date().getTime() / 1000) - 28800;
-    var body = JSON.stringify({endata: v4Aes(JSON.stringify(data || {})), ents: v4Aes(String(now))});
-    var r = v4Req(V4_API, path, body);
-    if (!r) { var d1 = V4_DIAG; r = v4Req(V4_API2, path, body); if (!r) V4_DIAG = d1 + ' | BAK ' + V4_DIAG; }
+    var bodyObj = {endata: v4Aes(JSON.stringify(data || {})), ents: v4Aes(String(now))};
+    var r = v4Req(V4_API, path, bodyObj);
+    if (!r) { var d1 = V4_DIAG; r = v4Req(V4_API2, path, bodyObj); if (!r) V4_DIAG = d1 + ' | BAK ' + V4_DIAG; }
     return r || {};
 };
 
@@ -172,7 +172,7 @@ var baseParse = _ => {
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v4 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v5 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -189,7 +189,7 @@ var searchParse = _ => {
     var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
     var arr = res.infos || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v4 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v5 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -262,8 +262,8 @@ var v4PlayFn = function () {
         if (!mm) return '';
         var id = parseInt(mm[1], 10);
         var now = Math.floor(new Date().getTime()/1000) - 28800;
-        var body = JSON.stringify({endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))});
-        var raw = fetch(V4API + '/videos/getPreUrl', {headers: {'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
+        var body = {endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))};
+        var raw = fetch(V4API + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
         var j = JSON.parse(String(raw));
         if (!j || j.code !== 0 || !j.data || !j.data.url) return '';
         var purl = j.data.url;
@@ -328,8 +328,8 @@ var v4PkgFn = function () {
         return b64(out); };
     var api = function (path, data) {
         var now = Math.floor(new Date().getTime()/1000) - 28800;
-        var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
-        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
+        var body = {endata: aes(JSON.stringify(data||{})), ents: aes(String(now))};
+        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
         return j && j.code===0 ? j.data : {};
     };
     try {
@@ -340,7 +340,7 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v4', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v5', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -394,8 +394,8 @@ var v4GatherFn = function () {
         return b64(out); };
     var api = function (path, data) {
         var now = Math.floor(new Date().getTime()/1000) - 28800;
-        var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
-        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
+        var body = {endata: aes(JSON.stringify(data||{})), ents: aes(String(now))};
+        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
         return j && j.code===0 ? j.data : {};
     };
     try {
@@ -404,9 +404,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v4', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v5', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v4', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v5', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
