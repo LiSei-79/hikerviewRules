@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 10;
+var V4_VER = 11;
 // ★v9：封面回退方案——不用内置 aesDecode，改手写 AES-128-ECB/PKCS5（复用请求层已有 AES 核心）
 var V4_IMG_CACHE = {};
 
@@ -334,7 +334,26 @@ var secParse = _ => {
     var info = (v4Api('/videos/getInfo', {videoSort: 1, videoId: parseInt(id, 10), id: parseInt(id, 10)}) || {}).info || {};
     var pic = v4Pic(info.coverImgUrl || '');
     d.push({title: String(info.name || '视频'), url: u, pic_url: pic, img: pic, desc: 'v' + V4_VER + ' ' + String(info.description || '').slice(0, 80), col_type: 'movie_1'});
-    d.push({title: '▶ 播放（完整版）', url: $(u).lazyRule(v4PlayFn), desc: 'v' + V4_VER, col_type: 'text_2'});
+    // ===== v11 诊断：主体环境调 getPreUrl，把解析出的中间结果显示在详情页 =====
+    try {
+        var pre = v4Api('/videos/getPreUrl', {videoId: parseInt(id, 10)});
+        var preUrl = String((pre && pre.url) || '');
+        var diagBase = preUrl.split('?')[0];
+        var diagSign = '';
+        var diagParts = preUrl.indexOf('?') >= 0 ? preUrl.split('?')[1].split('&') : [];
+        for (var di = 0; di < diagParts.length; di++) {
+            if (diagParts[di].indexOf('sign=') === 0) { diagSign = diagParts[di]; break; }
+        }
+        d.push({title: '🔍[1]接口原始URL', desc: 'v11 ' + preUrl.slice(0, 260), col_type: 'text_2'});
+        d.push({title: '🔍[2]只sign处理后URL', desc: 'v11 ' + (diagBase + '?' + diagSign).slice(0, 260), col_type: 'text_2'});
+    } catch (de) {
+        d.push({title: '🔍诊断取值失败', desc: 'v11 ' + String(de.message || de).slice(0, 160), col_type: 'text_2'});
+    }
+    d.push({title: '▶测试① 只sign(油猴版)', url: $(u + '?diag=0').lazyRule(v4PlayDiagFn), desc: 'v11 点它测试', col_type: 'text_2'});
+    d.push({title: '▶测试② 完整原参数', url: $(u + '?diag=1').lazyRule(v4PlayDiagFn), desc: 'v11 点它测试', col_type: 'text_2'});
+    d.push({title: '▶测试③ sign+rSign', url: $(u + '?diag=2').lazyRule(v4PlayDiagFn), desc: 'v11 点它测试', col_type: 'text_2'});
+    d.push({title: '▶测试④ cacheM3u8包装', url: $(u + '?diag=3').lazyRule(v4PlayDiagFn), desc: 'v11 点它测试', col_type: 'text_2'});
+    d.push({title: '▶ 播放（原v10逻辑）', url: $(u).lazyRule(v4PlayFn), desc: 'v11 对照', col_type: 'text_2'});
     setResult(d);
 };
 
@@ -420,6 +439,95 @@ var v4PlayFn = function () {
         var videoBase = shikanVideoUrl.split('?')[0] + '?' + paramOne;
         try { log('[v4df4] dealVideoAddress url=' + videoBase); } catch (le) {}
         return videoBase;
+    } catch (e) { return ''; }
+};
+
+// ===== v11 诊断播放：一个函数 + ?diag=N 标记，四种处理方式真机逐个测试 =====
+var v4PlayDiagFn = function () {
+    var KEY = 'B77A9FF7F323B5404902102257503C2F';
+    var V4API = 'https://a638.cyhg0.com';
+    var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+    var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
+    var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
+    var S = new Array(256), RC = [1,2,4,8,16,32,64,128,27,54], T2 = new Array(256), T3 = new Array(256);
+    for (var i0 = 0; i0 < 256; i0++) { var iv0 = i0 === 0 ? 0 : pow(i0, 254); S[i0] = iv0 ^ rot(iv0,1) ^ rot(iv0,2) ^ rot(iv0,3) ^ rot(iv0,4) ^ 99; }
+    for (var i2 = 0; i2 < 256; i2++) { T2[i2] = mul(i2,2); T3[i2] = mul(i2,3); }
+    var W = [], kb = [];
+    for (var q0 = 0; q0 < 32; q0++) kb.push(KEY.charCodeAt(q0));
+    for (var k0 = 0; k0 < 32; k0++) W[k0] = kb[k0];
+    for (var k1 = 32; k1 < 240; k1 += 4) {
+        var t = [W[k1-4], W[k1-3], W[k1-2], W[k1-1]];
+        if (k1 % 32 === 0) { var rr = [t[1],t[2],t[3],t[0]]; t = [S[rr[0]]^RC[k1/32-1], S[rr[1]], S[rr[2]], S[rr[3]]]; }
+        else if (k1 % 32 === 16) { t = [S[t[0]],S[t[1]],S[t[2]],S[t[3]]]; }
+        W[k1]=W[k1-32]^t[0]; W[k1+1]=W[k1-31]^t[1]; W[k1+2]=W[k1-30]^t[2]; W[k1+3]=W[k1-29]^t[3];
+    }
+    var encBlk = function (blk) {
+        var s = blk.slice();
+        for (var a0 = 0; a0 < 16; a0++) s[a0] ^= W[a0];
+        for (var er = 1; er <= 13; er++) {
+            for (var a1 = 0; a1 < 16; a1++) s[a1] = S[s[a1]];
+            for (var row = 1; row < 4; row++) { var rc = [s[row],s[row+4],s[row+8],s[row+12]]; for (var a2 = 0; a2 < 4; a2++) s[row+4*a2] = rc[(a2+row)%4]; }
+            for (var a3 = 0; a3 < 4; a3++) { var b0=s[4*a3],b1=s[4*a3+1],b2=s[4*a3+2],b3=s[4*a3+3];
+                s[4*a3]=T2[b0]^T3[b1]^b2^b3; s[4*a3+1]=b0^T2[b1]^T3[b2]^b3; s[4*a3+2]=b0^b1^T2[b2]^T3[b3]; s[4*a3+3]=T3[b0]^b1^b2^T2[b3]; }
+            for (var a4 = 0; a4 < 16; a4++) s[a4] ^= W[er*16+a4];
+        }
+        for (var a5 = 0; a5 < 16; a5++) s[a5] = S[s[a5]];
+        for (var row2 = 1; row2 < 4; row2++) { var rd = [s[row2],s[row2+4],s[row2+8],s[row2+12]]; for (var a6 = 0; a6 < 4; a6++) s[row2+4*a6] = rd[(a6+row2)%4]; }
+        for (var a7 = 0; a7 < 16; a7++) s[a7] ^= W[224+a7];
+        return s;
+    };
+    var b64 = function (bytes) { var T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o='';
+        for (var i=0;i<bytes.length;i+=3) { var x=bytes[i],y=bytes[i+1],z=bytes[i+2];
+            o+=T[x>>2]; o+=T[((x&3)<<4)|((y||0)>>4)]; o+=(i+1<bytes.length)?T[((y&15)<<2)|((z||0)>>6)]:'='; o+=(i+2<bytes.length)?T[z&63]:'='; }
+        return o; };
+    var utf8 = function (str) { var o=[]; for (var i=0;i<str.length;i++) { var c=str.charCodeAt(i);
+        if (c<128) o.push(c); else if (c<2048) {o.push(192|(c>>6));o.push(128|(c&63));}
+        else if (c<55296||c>57343) {o.push(224|(c>>12));o.push(128|((c>>6)&63));o.push(128|(c&63));}
+        else {var cp=65536+((c&1023)<<10)+(str.charCodeAt(++i)&1023);o.push(240|(cp>>18));o.push(128|((cp>>12)&63));o.push(128|((cp>>6)&63));o.push(128|(cp&63));} } return o; };
+    var aes = function (txt) { var bytes=utf8(String(txt)), pad=16-(bytes.length%16);
+        for (var p=0;p<pad;p++) bytes.push(pad);
+        var iv=[]; for (var q=0;q<16;q++) iv.push(KEY.charCodeAt(q));
+        var out=[], prev=iv;
+        for (var off=0;off<bytes.length;off+=16) { var blk=[]; for (var r=0;r<16;r++) blk.push(bytes[off+r]^prev[r]);
+            var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
+        return b64(out); };
+    try {
+        var url = String(input || '');
+        var mm = url.match(/\/play\/video\/(\d+)/);
+        if (!mm) return '';
+        var id = parseInt(mm[1], 10);
+        var mode = 0;
+        var dm = url.match(/[?&]diag=(\d)/);
+        if (dm) mode = parseInt(dm[1], 10);
+        var now = Math.floor(new Date().getTime()/1000) - 28800;
+        var body = {endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))};
+        var j = null, raw = '';
+        var hosts = [V4API, 'https://a542.cdq5u.com'];
+        for (var hi = 0; hi < hosts.length; hi++) {
+            try {
+                raw = fetch(hosts[hi] + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
+                j = JSON.parse(String(raw));
+            } catch (e) { j = null; }
+            if (j && j.code === 0 && j.data && j.data.url) break;
+        }
+        try { log('[v4diag] mode=' + mode + ' resp=' + String(raw).slice(0, 150)); } catch (le) {}
+        if (!j || j.code !== 0 || !j.data || !j.data.url) return 'https://www.v4df4.com/play-error?d=' + encodeURIComponent('code=' + (j ? j.code : 'null'));
+        var shikanVideoUrl = j.data.url;
+        var signParam = '', rSignParam = '';
+        var videoParam = shikanVideoUrl.split('&');
+        for (var tmp = 0; tmp < videoParam.length; tmp++) {
+            if (videoParam[tmp].indexOf('rSign') !== -1) { rSignParam = videoParam[tmp]; }
+            else if (videoParam[tmp].indexOf('sign') !== -1) { signParam = videoParam[tmp]; }
+        }
+        var baseUrl = shikanVideoUrl.split('?')[0];
+        var signOnly = baseUrl + '?' + signParam;
+        var finalUrl = '';
+        if (mode === 0) finalUrl = signOnly;
+        else if (mode === 1) finalUrl = shikanVideoUrl;
+        else if (mode === 2) finalUrl = signOnly + '&' + rSignParam;
+        else if (mode === 3) { try { finalUrl = cacheM3u8(signOnly, {headers: {'Referer': 'https://www.v4df4.com/'}}); } catch (ce) { finalUrl = signOnly; } }
+        try { log('[v4diag] mode=' + mode + ' final=' + finalUrl); } catch (le2) {}
+        return finalUrl;
     } catch (e) { return ''; }
 };
 
