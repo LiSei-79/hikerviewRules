@@ -1,9 +1,9 @@
 // v4df4.com (Fi11/含羞草) 海阔视界规则 v1
 // 铁律：全文件零 const/let；lazyRule 回调零外部依赖；请求体纯JS AES-256-CBC；封面 Java AES-128-ECB
-var V4_API = 'https://a542.cdg5u.com/api';
+var V4_API = 'https://a542.cdq5u.com';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 1;
+var V4_VER = 2;
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
 var v4Mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
@@ -71,7 +71,7 @@ var v4Aes = function (txt) {
     return v4B64E(out);
 };
 var v4Api = function (path, data) {
-    var now = Math.floor(new Date().getTime() / 1000) + new Date().getTimezoneOffset() * 60;
+    var now = Math.floor(new Date().getTime() / 1000) - 28800;
     var body = JSON.stringify({endata: v4Aes(JSON.stringify(data || {})), ents: v4Aes(String(now))});
     var raw = fetch(V4_API + path, {headers: {'Content-Type': 'application/json;charset=UTF-8;', 'Did': '1', 'source': '1', 'isShortChain': ''}, body: body, method: 'POST'});
     var j = null;
@@ -193,7 +193,7 @@ var secParse = _ => {
 // ===== 播放回调：getPreUrl -> 去掉 start/end/rSign，只留 sign -> 完整 m3u8 =====
 var v4PlayFn = function () {
     var KEY = 'B77A9FF7F323B5404902102257503C2F';
-    var V4API = 'https://a542.cdg5u.com/api';
+    var V4API = 'https://a542.cdq5u.com';
     var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
     var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
     var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
@@ -244,7 +244,7 @@ var v4PlayFn = function () {
         var mm = url.match(/\/play\/video\/(\d+)/);
         if (!mm) return '';
         var id = parseInt(mm[1], 10);
-        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = JSON.stringify({endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))});
         var raw = fetch(V4API + '/videos/getPreUrl', {headers: {'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
         var j = JSON.parse(String(raw));
@@ -262,7 +262,7 @@ var v4PlayFn = function () {
 // ===== 量贩详情：列出内含视频 =====
 var v4PkgFn = function () {
     var KEY = 'B77A9FF7F323B5404902102257503C2F';
-    var API = 'https://a542.cdg5u.com/api';
+    var API = 'https://a542.cdq5u.com';
     var SITE = 'https://www.v4df4.com';
     var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
     var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
@@ -310,7 +310,7 @@ var v4PkgFn = function () {
             var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
         return b64(out); };
     var api = function (path, data) {
-        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
         var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
         return j && j.code===0 ? j.data : {};
@@ -323,13 +323,13 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v1', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v2', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
 var v4GatherFn = function () {
     var KEY = 'B77A9FF7F323B5404902102257503C2F';
-    var API = 'https://a542.cdg5u.com/api';
+    var API = 'https://a542.cdq5u.com';
     var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
     var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
     var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
@@ -376,7 +376,7 @@ var v4GatherFn = function () {
             var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
         return b64(out); };
     var api = function (path, data) {
-        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
         var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
         return j && j.code===0 ? j.data : {};
@@ -387,9 +387,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v1', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v2', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v1', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v2', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
