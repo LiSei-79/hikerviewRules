@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 6;
+var V4_VER = 7;
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
 var v4Mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
@@ -160,7 +160,9 @@ var v4Pic = function (u) {
     var p = String(u || '');
     if (!p) return '';
     p += (p.indexOf('?') >= 0 ? '&' : '?') + 'v=' + V4_VER;
-    return $(p).image(v4ImgFn);
+    // ★铁律：image() 会把 v4ImgFn 整段源码塞进图片地址，源码含换行会截断解析导致封面空白。
+    //   照 dpz.js 已真机验证做法：String(...) 后把所有换行压成空格，得到单行地址。
+    return String($(p).image(v4ImgFn)).replace(/\s*\n\s*/g, ' ');
 };
 
 // ===== 卡片：列表项 -> 海阔卡片 =====
@@ -215,7 +217,7 @@ var baseParse = _ => {
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v6 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v7 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -232,7 +234,7 @@ var searchParse = _ => {
     var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
     var arr = res.infos || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v6 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v7 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -393,7 +395,7 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v6', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v7', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -457,9 +459,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v6', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v7', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v6', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v7', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
