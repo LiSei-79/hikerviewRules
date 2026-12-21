@@ -6,8 +6,8 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 8;
-// ★v8：封面改主体环境 fetch + aesDecode 直出 data URL，彻底绕开 @js= 回调（连炸4版，红蓝诊断块都没出现=回调根本没执行）
+var V4_VER = 9;
+// ★v9：封面回退方案——不用内置 aesDecode，改手写 AES-128-ECB/PKCS5（复用请求层已有 AES 核心）
 var V4_IMG_CACHE = {};
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
@@ -74,6 +74,80 @@ var v4Aes = function (txt) {
         var ct = v4EncBlock(v4W, blk);
         for (var r2 = 0; r2 < 16; r2++) out.push(ct[r2]); prev = ct; }
     return v4B64E(out);
+};
+// ===== 封面专用：手写 AES-128-ECB/PKCS5 解密（复用请求层 v4Mul/v4S/v4IS/v4RC/v4Rot/v4Pow，零外部依赖）=====
+var v4B64D = function (str) {
+    var out = [], buf = 0, bits = 0;
+    for (var i = 0; i < str.length; i++) {
+        var ch = str.charAt(i);
+        if (ch === '=') break;
+        var v = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(ch);
+        if (v < 0) continue;
+        buf = (buf << 6) | v; bits += 6;
+        if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
+    }
+    return out;
+};
+var v4ExpandKey128 = function (kb) {
+    var w = [];
+    for (var i = 0; i < 4; i++) w[i] = [kb[4 * i], kb[4 * i + 1], kb[4 * i + 2], kb[4 * i + 3]];
+    for (var i2 = 4; i2 < 44; i2++) {
+        var t = w[i2 - 1].slice();
+        if (i2 % 4 === 0) { t = [v4S[t[1]], v4S[t[2]], v4S[t[3]], v4S[t[0]]]; t[0] ^= v4RC[i2 / 4 - 1]; }
+        var p = w[i2 - 4];
+        w[i2] = [t[0] ^ p[0], t[1] ^ p[1], t[2] ^ p[2], t[3] ^ p[3]];
+    }
+    return w;
+};
+var v4RoundKey = function (w, r) {
+    var k = [];
+    for (var c = 0; c < 4; c++) for (var b = 0; b < 4; b++) k[4 * c + b] = w[4 * r + c][b];
+    return k;
+};
+var v4InvShiftRows = function (s) {
+    for (var row = 1; row < 4; row++) { var rc = [s[row], s[row + 4], s[row + 8], s[row + 12]]; for (var c = 0; c < 4; c++) s[row + 4 * c] = rc[(c + 4 - row) % 4]; }
+};
+var v4InvMixColumns = function (s) {
+    for (var c = 0; c < 4; c++) {
+        var i = 4 * c, a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        s[i]     = v4Mul(a0, 14) ^ v4Mul(a1, 11) ^ v4Mul(a2, 13) ^ v4Mul(a3, 9);
+        s[i + 1] = v4Mul(a0, 9)  ^ v4Mul(a1, 14) ^ v4Mul(a2, 11) ^ v4Mul(a3, 13);
+        s[i + 2] = v4Mul(a0, 13) ^ v4Mul(a1, 9)  ^ v4Mul(a2, 14) ^ v4Mul(a3, 11);
+        s[i + 3] = v4Mul(a0, 11) ^ v4Mul(a1, 13) ^ v4Mul(a2, 9)  ^ v4Mul(a3, 14);
+    }
+};
+var v4DecBlock = function (w, blk) {
+    var s = blk.slice();
+    var rk = v4RoundKey(w, 10);
+    for (var i = 0; i < 16; i++) s[i] ^= rk[i];
+    for (var r = 9; r >= 1; r--) {
+        v4InvShiftRows(s);
+        for (var a = 0; a < 16; a++) s[a] = v4IS[s[a]];
+        rk = v4RoundKey(w, r);
+        for (var b = 0; b < 16; b++) s[b] ^= rk[b];
+        v4InvMixColumns(s);
+    }
+    v4InvShiftRows(s);
+    for (var c = 0; c < 16; c++) s[c] = v4IS[s[c]];
+    rk = v4RoundKey(w, 0);
+    for (var d = 0; d < 16; d++) s[d] ^= rk[d];
+    return s;
+};
+// 输入 base64 文本 + hex key 字符串，输出明文字符串（自动去 PKCS5）
+var v4Aes128EcbDec = function (b64text, keyHex) {
+    var kb = []; for (var q = 0; q < keyHex.length; q++) kb.push(keyHex.charCodeAt(q));
+    var w = v4ExpandKey128(kb);
+    var ct = v4B64D(b64text);
+    var out = [];
+    for (var off = 0; off < ct.length; off += 16) {
+        var blk = []; for (var j = 0; j < 16; j++) blk.push(ct[off + j]);
+        var p = v4DecBlock(w, blk);
+        for (var k = 0; k < 16; k++) out.push(p[k]);
+    }
+    var pad = out[out.length - 1];
+    if (pad >= 1 && pad <= 16) out = out.slice(0, out.length - pad);
+    var s = ''; for (var m = 0; m < out.length; m++) s += String.fromCharCode(out[m] & 255);
+    return s;
 };
 var v4Req = function (host, path, body) {
     var bj = body;
@@ -161,18 +235,24 @@ var v4ImgFn = function () {
 var v4Pic = function (u) {
     var p = String(u || '');
     if (!p) return '';
-    if (V4_IMG_CACHE[p]) return V4_IMG_CACHE[p];
     var out = p;
     try {
         // 主体环境同步 fetch 拿到 base64 文本（.aes 内容纯 ASCII，UTF-8 解码无损）
         var raw = fetch(p, {headers: {}, method: 'GET'});
         var txt = String(raw || '').replace(/^\s+|\s+$/g, '');
-        // aesDecode(key, input)：内置 AES-128-ECB/PKCS5，输入 base64 密文，返回明文字符串
+        try { log('[v4df4] cover fetch len=' + txt.length + ' tail=' + txt.slice(-30)); } catch (le) {}
+        // 步骤1诊断：先看内置 aesDecode 原始输出（真机行为无法本地模拟）
+        var builtin = '';
+        try { builtin = aesDecode('46cc793c53dc451b', txt); } catch (e) { builtin = ''; }
+        try { log('[v4df4] aesDecode slice(0,50)=' + String(builtin).slice(0, 50)); } catch (le) {}
+        // 回退方案：手写纯 JS AES-128-ECB/PKCS5（不依赖内置 aesDecode）
         var dec = '';
-        try { dec = aesDecode('46cc793c53dc451b', txt); } catch (e) { dec = ''; }
+        try { dec = v4Aes128EcbDec(txt, '46cc793c53dc451b'); } catch (e) { dec = ''; }
+        try { log('[v4df4] handECB slice(0,50)=' + String(dec).slice(0, 50)); } catch (le) {}
         if (dec && dec.indexOf('data:image') === 0) out = dec;
+        else if (builtin && builtin.indexOf('data:image') === 0) out = builtin;
     } catch (e) { out = p; }
-    V4_IMG_CACHE[p] = out;
+    // 步骤3：暂时禁用缓存，每次重新解密，排除缓存干扰
     return out;
 };
 
@@ -228,7 +308,7 @@ var baseParse = _ => {
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v8 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v9 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -245,7 +325,7 @@ var searchParse = _ => {
     var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
     var arr = res.infos || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v8 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v9 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -323,27 +403,28 @@ var v4PlayFn = function () {
         var hosts = [V4API, 'https://a542.cdq5u.com'];
         for (var hi = 0; hi < hosts.length; hi++) {
             try {
+                // 铁律：body 必须传对象（与主体环境一致），传字符串会被当 form 导致 5001
                 raw = fetch(hosts[hi] + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
                 j = JSON.parse(String(raw));
             } catch (e) { j = null; }
+            try { log('[v4df4] play resp=' + JSON.stringify(j)); } catch (le) {}
             if (j && j.code === 0 && j.data && j.data.url) break;
         }
+        try { log('[v4df4] play urlNonEmpty=' + !!(j && j.data && j.data.url)); } catch (le) {}
         if (!j || j.code !== 0 || !j.data || !j.data.url) {
             var diag = 'code=' + (j ? j.code : 'null') + ',raw=' + String(raw).slice(0, 40);
             return 'https://www.v4df4.com/play-error?d=' + encodeURIComponent(diag);
         }
-        var purl = j.data.url;
-        var parts = purl.split('?');
-        var ps = (parts[1] || '').split('&');
-        var keep = [];
-        for (var pi = 0; pi < ps.length; pi++) {
-            var kv = ps[pi];
-            if (!kv) continue;
-            // 去掉试看时段 start/end（否则只有10个分片），保留 sign/rSign 等完整签名
-            if (kv.indexOf('start=') === 0 || kv.indexOf('end=') === 0) continue;
-            keep.push(kv);
+        // 步骤2：完全照抄油猴脚本 dealVideoAddress——只保留 sign 一个参数
+        var shikanVideoUrl = j.data.url;
+        var videoParam = shikanVideoUrl.split('&');
+        var paramOne = '';
+        for (var tmp = 0; tmp < videoParam.length; tmp++) {
+            if (videoParam[tmp].indexOf('sign') !== -1) { paramOne = videoParam[tmp]; break; }
         }
-        return parts[0] + (keep.length ? '?' + keep.join('&') : '');
+        var videoBase = shikanVideoUrl.split('?')[0] + '?' + paramOne;
+        try { log('[v4df4] dealVideoAddress url=' + videoBase); } catch (le) {}
+        return videoBase;
     } catch (e) { return ''; }
 };
 
@@ -411,7 +492,7 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v8', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v9', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -475,9 +556,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v8', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v9', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v8', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v9', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
