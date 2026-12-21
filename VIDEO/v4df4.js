@@ -1,0 +1,395 @@
+// v4df4.com (Fi11/含羞草) 海阔视界规则 v1
+// 铁律：全文件零 const/let；lazyRule 回调零外部依赖；请求体纯JS AES-256-CBC；封面 Java AES-128-ECB
+var V4_API = 'https://a542.cdg5u.com/api';
+var V4_SITE = 'https://www.v4df4.com';
+var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
+var V4_VER = 1;
+
+// ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
+var v4Mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+var v4Rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
+var v4Pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = v4Mul(r, a); a = v4Mul(a, a); n >>= 1; } return r; };
+var v4S = new Array(256), v4IS = new Array(256);
+for (var v4i0 = 0; v4i0 < 256; v4i0++) { var v4iv = v4i0 === 0 ? 0 : v4Pow(v4i0, 254); v4S[v4i0] = v4iv ^ v4Rot(v4iv, 1) ^ v4Rot(v4iv, 2) ^ v4Rot(v4iv, 3) ^ v4Rot(v4iv, 4) ^ 99; }
+for (var v4i1 = 0; v4i1 < 256; v4i1++) v4IS[v4S[v4i1]] = v4i1;
+var v4RC = [1, 2, 4, 8, 16, 32, 64, 128, 27, 54];
+var v4T2 = new Array(256), v4T3 = new Array(256);
+for (var v4i2 = 0; v4i2 < 256; v4i2++) { v4T2[v4i2] = v4Mul(v4i2, 2); v4T3[v4i2] = v4Mul(v4i2, 3); }
+var v4ExpandKey = function (key) {
+    var w = [];
+    for (var k0 = 0; k0 < 32; k0++) w[k0] = key[k0];
+    for (var k1 = 32; k1 < 240; k1 += 4) {
+        var t = [w[k1 - 4], w[k1 - 3], w[k1 - 2], w[k1 - 1]];
+        if (k1 % 32 === 0) { var rot = [t[1], t[2], t[3], t[0]]; t = [v4S[rot[0]] ^ v4RC[k1 / 32 - 1], v4S[rot[1]], v4S[rot[2]], v4S[rot[3]]]; }
+        else if (k1 % 32 === 16) { t = [v4S[t[0]], v4S[t[1]], v4S[t[2]], v4S[t[3]]]; }
+        w[k1] = w[k1 - 32] ^ t[0]; w[k1 + 1] = w[k1 - 31] ^ t[1]; w[k1 + 2] = w[k1 - 30] ^ t[2]; w[k1 + 3] = w[k1 - 29] ^ t[3];
+    }
+    return w;
+};
+var v4W = [];
+(function () { var kb = []; for (var q = 0; q < V4_KEY.length; q++) kb.push(V4_KEY.charCodeAt(q)); v4W = v4ExpandKey(kb); })();
+var v4EncBlock = function (w, blk) {
+    var s = blk.slice();
+    for (var e0 = 0; e0 < 16; e0++) s[e0] ^= w[e0];
+    for (var er = 1; er <= 13; er++) {
+        for (var e1 = 0; e1 < 16; e1++) s[e1] = v4S[s[e1]];
+        for (var eRow = 1; eRow < 4; eRow++) { var rc = [s[eRow], s[eRow + 4], s[eRow + 8], s[eRow + 12]]; for (var e2 = 0; e2 < 4; e2++) s[eRow + 4 * e2] = rc[(e2 + eRow) % 4]; }
+        for (var e3 = 0; e3 < 4; e3++) { var b0 = s[4 * e3], b1 = s[4 * e3 + 1], b2 = s[4 * e3 + 2], b3 = s[4 * e3 + 3];
+            s[4 * e3] = v4T2[b0] ^ v4T3[b1] ^ b2 ^ b3;
+            s[4 * e3 + 1] = b0 ^ v4T2[b1] ^ v4T3[b2] ^ b3;
+            s[4 * e3 + 2] = b0 ^ b1 ^ v4T2[b2] ^ v4T3[b3];
+            s[4 * e3 + 3] = v4T3[b0] ^ b1 ^ b2 ^ v4T2[b3]; }
+        for (var e4 = 0; e4 < 16; e4++) s[e4] ^= w[er * 16 + e4];
+    }
+    for (var e5 = 0; e5 < 16; e5++) s[e5] = v4S[s[e5]];
+    for (var eRow2 = 1; eRow2 < 4; eRow2++) { var rd = [s[eRow2], s[eRow2 + 4], s[eRow2 + 8], s[eRow2 + 12]]; for (var e6 = 0; e6 < 4; e6++) s[eRow2 + 4 * e6] = rd[(e6 + eRow2) % 4]; }
+    for (var e7 = 0; e7 < 16; e7++) s[e7] ^= w[224 + e7];
+    return s;
+};
+var v4B64E = function (bytes) { var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; var out = '';
+    for (var i = 0; i < bytes.length; i += 3) { var b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
+        out += T[b0 >> 2]; out += T[((b0 & 3) << 4) | ((b1 || 0) >> 4)];
+        out += (i + 1 < bytes.length) ? T[((b1 & 15) << 2) | ((b2 || 0) >> 6)] : '=';
+        out += (i + 2 < bytes.length) ? T[b2 & 63] : '='; }
+    return out; };
+var v4Utf8E = function (str) { var out = [];
+    for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i);
+        if (c < 128) out.push(c);
+        else if (c < 2048) { out.push(192 | (c >> 6)); out.push(128 | (c & 63)); }
+        else if (c < 55296 || c > 57343) { out.push(224 | (c >> 12)); out.push(128 | ((c >> 6) & 63)); out.push(128 | (c & 63)); }
+        else { var cp = 65536 + ((c & 1023) << 10) + (str.charCodeAt(++i) & 1023); out.push(240 | (cp >> 18)); out.push(128 | ((cp >> 12) & 63)); out.push(128 | ((cp >> 6) & 63)); out.push(128 | (cp & 63)); } }
+    return out; };
+var v4Aes = function (txt) {
+    var bytes = v4Utf8E(String(txt)), pad = 16 - (bytes.length % 16);
+    for (var p = 0; p < pad; p++) bytes.push(pad);
+    var iv = []; for (var q = 0; q < 16; q++) iv.push(V4_KEY.charCodeAt(q));
+    var out = [], prev = iv;
+    for (var off = 0; off < bytes.length; off += 16) { var blk = [];
+        for (var r = 0; r < 16; r++) blk.push(bytes[off + r] ^ prev[r]);
+        var ct = v4EncBlock(v4W, blk);
+        for (var r2 = 0; r2 < 16; r2++) out.push(ct[r2]); prev = ct; }
+    return v4B64E(out);
+};
+var v4Api = function (path, data) {
+    var now = Math.floor(new Date().getTime() / 1000) + new Date().getTimezoneOffset() * 60;
+    var body = JSON.stringify({endata: v4Aes(JSON.stringify(data || {})), ents: v4Aes(String(now))});
+    var raw = fetch(V4_API + path, {headers: {'Content-Type': 'application/json;charset=UTF-8;', 'Did': '1', 'source': '1', 'isShortChain': ''}, body: body, method: 'POST'});
+    var j = null;
+    try { j = JSON.parse(String(raw)); } catch (e) {}
+    return j && j.code === 0 ? j.data : {};
+};
+
+// ===== 封面解密：AES-128-ECB，key=46cc793c53dc451b，返回 data:image/jpeg;base64,... =====
+var v4ImgFn = function () {
+    var ji = new JavaImporter();
+    ji.importPackage(Packages.com.example.hikerview.utils);
+    ji.importPackage(Packages.javax.crypto);
+    ji.importPackage(Packages.javax.crypto.spec);
+    with (ji) {
+        try {
+            var encBytes = FileUtil.toBytes(input);
+            var k = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+            var ks = '46cc793c53dc451b';
+            for (var i = 0; i < 16; i++) k[i] = ks.charCodeAt(i);
+            var cip = Cipher.getInstance('AES/ECB/PKCS5Padding');
+            cip.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, 'AES'));
+            var plain = cip.doFinal(encBytes);
+            return FileUtil.toInputStream(plain);
+        } catch (e) { return input; }
+    }
+};
+var v4Pic = function (u) {
+    var p = String(u || '');
+    if (!p) return '';
+    p += (p.indexOf('?') >= 0 ? '&' : '?') + 'v=' + V4_VER;
+    return $(p).image(v4ImgFn);
+};
+
+// ===== 卡片：列表项 -> 海阔卡片 =====
+var v4Card = function (it) {
+    var id = String(it.id || '');
+    var pic = v4Pic(it.coverImgUrl || it.coverImgUrlVertical || '');
+    var d = {title: String(it.name || '视频'), url: $(V4_SITE + '/play/video/' + id).lazyRule(v4PlayFn), pic_url: pic, img: pic, col_type: 'movie_3', desc: 'v' + V4_VER};
+    if (it.addTime) d.desc += ' ' + String(it.addTime).slice(0, 10);
+    return d;
+};
+
+// ===== 分类与分页：fyclass = 分类标识，fypage = 页码 =====
+// 分类标识：new / ty4 / ty11 / ty17 / ty23 / ty29 / pkg / gather
+var v4ListParam = function (cls, page) {
+    var p = {page: page, length: 20, offset: (page - 1) * 20, typeIds: [], orderType: 1, payType: [3, 4], tagIds: [], subTagIds: [], subTypeIds: []};
+    if (cls === 'new') { p.orderType = 1; p.payType = [3, 4]; }
+    else if (cls.indexOf('ty') === 0) {
+        var tid = parseInt(cls.slice(2), 10);
+        p.typeIds = [tid]; p.orderType = 7;
+        var subs = {4: [5,6,7,8,9,10], 11: [12,13,14,15,16], 17: [18,19,20,21,22,32], 23: [24,25,26,27,28,37], 29: [30,31,33,34]};
+        p.subTypeIds = subs[tid] || [];
+    }
+    return p;
+};
+var baseParse = _ => {
+    var d = [];
+    var u = String(MY_URL || '');
+    var cm = u.match(/\/v4\/([^/]+)\/(\d+)/);
+    var cls = cm ? cm[1] : 'new';
+    var page = cm ? parseInt(cm[2], 10) : 1;
+    if (!page || page < 1) page = 1;
+    if (cls === 'pkg') {
+        var pk = v4Api('/videoPackage/getList', {page: page, length: 20});
+        var pl = pk.list || [];
+        for (var pi = 0; pi < pl.length; pi++) {
+            var it = pl[pi];
+            var pic = v4Pic(it.coverImgUrl || '');
+            d.push({title: String(it.name || '量贩'), url: $(V4_SITE + '/videoPackageDet/' + it.videoPackageId).lazyRule(v4PkgFn), pic_url: pic, img: pic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 量贩 ' + (it.videoCount || 0) + '部'});
+        }
+        setResult(d); return;
+    }
+    if (cls === 'gather') {
+        var gd = v4Api('/gather/getList', {page: page, length: 20, orderType: 1, type: 1});
+        var gl = gd.list || [];
+        for (var gi = 0; gi < gl.length; gi++) {
+            var gt = gl[gi];
+            var gpic = v4Pic(gt.coverImgUrl || '');
+            d.push({title: String(gt.name || '合集'), url: $(V4_SITE + '/gather/' + (gt.gatherId || gt.id)).lazyRule(v4GatherFn), pic_url: gpic, img: gpic, col_type: 'movie_3', desc: 'v' + V4_VER + ' 合集'});
+        }
+        setResult(d); return;
+    }
+    var list = v4Api('/videos/getList', v4ListParam(cls, page));
+    var arr = list.list || [];
+    for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
+    setResult(d);
+};
+
+// ===== 搜索：globalSearch type=1，data.infos =====
+var searchParse = _ => {
+    var d = [], kw = '';
+    try {
+        var km = String(MY_URL || '').match(/[?&]keyword=([^&]+)/);
+        if (km) kw = decodeURIComponent(km[1]);
+    } catch (e) {}
+    if (!kw && typeof input === 'string') kw = input;
+    if (!kw) { setResult(d); return; }
+    var page = (MY_PAGE && MY_PAGE > 1) ? MY_PAGE : 1;
+    var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
+    var arr = res.infos || [];
+    for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
+    setResult(d);
+};
+
+// ===== 详情：影片信息 + 试看/解锁播放 =====
+var secParse = _ => {
+    var d = [];
+    var u = String(MY_URL || '');
+    var im = u.match(/\/play\/video\/(\d+)/);
+    if (!im) { setResult(d); return; }
+    var id = im[1];
+    var info = (v4Api('/videos/getInfo', {videoSort: 1, videoId: parseInt(id, 10), id: parseInt(id, 10)}) || {}).info || {};
+    var pic = v4Pic(info.coverImgUrl || '');
+    d.push({title: String(info.name || '视频'), url: u, pic_url: pic, img: pic, desc: 'v' + V4_VER + ' ' + String(info.description || '').slice(0, 80), col_type: 'movie_1'});
+    d.push({title: '▶ 播放（完整版）', url: $(u).lazyRule(v4PlayFn), desc: 'v' + V4_VER, col_type: 'text_2'});
+    setResult(d);
+};
+
+// ===== 播放回调：getPreUrl -> 去掉 start/end/rSign，只留 sign -> 完整 m3u8 =====
+var v4PlayFn = function () {
+    var KEY = 'B77A9FF7F323B5404902102257503C2F';
+    var V4API = 'https://a542.cdg5u.com/api';
+    var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+    var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
+    var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
+    var S = new Array(256), RC = [1,2,4,8,16,32,64,128,27,54], T2 = new Array(256), T3 = new Array(256);
+    for (var i0 = 0; i0 < 256; i0++) { var iv0 = i0 === 0 ? 0 : pow(i0, 254); S[i0] = iv0 ^ rot(iv0,1) ^ rot(iv0,2) ^ rot(iv0,3) ^ rot(iv0,4) ^ 99; }
+    for (var i2 = 0; i2 < 256; i2++) { T2[i2] = mul(i2,2); T3[i2] = mul(i2,3); }
+    var W = [], kb = [];
+    for (var q0 = 0; q0 < 32; q0++) kb.push(KEY.charCodeAt(q0));
+    for (var k0 = 0; k0 < 32; k0++) W[k0] = kb[k0];
+    for (var k1 = 32; k1 < 240; k1 += 4) {
+        var t = [W[k1-4], W[k1-3], W[k1-2], W[k1-1]];
+        if (k1 % 32 === 0) { var rr = [t[1],t[2],t[3],t[0]]; t = [S[rr[0]]^RC[k1/32-1], S[rr[1]], S[rr[2]], S[rr[3]]]; }
+        else if (k1 % 32 === 16) { t = [S[t[0]],S[t[1]],S[t[2]],S[t[3]]]; }
+        W[k1]=W[k1-32]^t[0]; W[k1+1]=W[k1-31]^t[1]; W[k1+2]=W[k1-30]^t[2]; W[k1+3]=W[k1-29]^t[3];
+    }
+    var encBlk = function (blk) {
+        var s = blk.slice();
+        for (var a0 = 0; a0 < 16; a0++) s[a0] ^= W[a0];
+        for (var er = 1; er <= 13; er++) {
+            for (var a1 = 0; a1 < 16; a1++) s[a1] = S[s[a1]];
+            for (var row = 1; row < 4; row++) { var rc = [s[row],s[row+4],s[row+8],s[row+12]]; for (var a2 = 0; a2 < 4; a2++) s[row+4*a2] = rc[(a2+row)%4]; }
+            for (var a3 = 0; a3 < 4; a3++) { var b0=s[4*a3],b1=s[4*a3+1],b2=s[4*a3+2],b3=s[4*a3+3];
+                s[4*a3]=T2[b0]^T3[b1]^b2^b3; s[4*a3+1]=b0^T2[b1]^T3[b2]^b3; s[4*a3+2]=b0^b1^T2[b2]^T3[b3]; s[4*a3+3]=T3[b0]^b1^b2^T2[b3]; }
+            for (var a4 = 0; a4 < 16; a4++) s[a4] ^= W[er*16+a4];
+        }
+        for (var a5 = 0; a5 < 16; a5++) s[a5] = S[s[a5]];
+        for (var row2 = 1; row2 < 4; row2++) { var rd = [s[row2],s[row2+4],s[row2+8],s[row2+12]]; for (var a6 = 0; a6 < 4; a6++) s[row2+4*a6] = rd[(a6+row2)%4]; }
+        for (var a7 = 0; a7 < 16; a7++) s[a7] ^= W[224+a7];
+        return s;
+    };
+    var b64 = function (bytes) { var T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o='';
+        for (var i=0;i<bytes.length;i+=3) { var x=bytes[i],y=bytes[i+1],z=bytes[i+2];
+            o+=T[x>>2]; o+=T[((x&3)<<4)|((y||0)>>4)]; o+=(i+1<bytes.length)?T[((y&15)<<2)|((z||0)>>6)]:'='; o+=(i+2<bytes.length)?T[z&63]:'='; }
+        return o; };
+    var utf8 = function (str) { var o=[]; for (var i=0;i<str.length;i++) { var c=str.charCodeAt(i);
+        if (c<128) o.push(c); else if (c<2048) {o.push(192|(c>>6));o.push(128|(c&63));}
+        else if (c<55296||c>57343) {o.push(224|(c>>12));o.push(128|((c>>6)&63));o.push(128|(c&63));}
+        else {var cp=65536+((c&1023)<<10)+(str.charCodeAt(++i)&1023);o.push(240|(cp>>18));o.push(128|((cp>>12)&63));o.push(128|((cp>>6)&63));o.push(128|(cp&63));} } return o; };
+    var aes = function (txt) { var bytes=utf8(String(txt)), pad=16-(bytes.length%16);
+        for (var p=0;p<pad;p++) bytes.push(pad);
+        var iv=[]; for (var q=0;q<16;q++) iv.push(KEY.charCodeAt(q));
+        var out=[], prev=iv;
+        for (var off=0;off<bytes.length;off+=16) { var blk=[]; for (var r=0;r<16;r++) blk.push(bytes[off+r]^prev[r]);
+            var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
+        return b64(out); };
+    try {
+        var url = String(input || '');
+        var mm = url.match(/\/play\/video\/(\d+)/);
+        if (!mm) return '';
+        var id = parseInt(mm[1], 10);
+        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var body = JSON.stringify({endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))});
+        var raw = fetch(V4API + '/videos/getPreUrl', {headers: {'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
+        var j = JSON.parse(String(raw));
+        if (!j || j.code !== 0 || !j.data || !j.data.url) return '';
+        var purl = j.data.url;
+        var parts = purl.split('?');
+        var qs = parts[1] || '';
+        var sign = '';
+        var ps = qs.split('&');
+        for (var pi = 0; pi < ps.length; pi++) { if (ps[pi].indexOf('sign') !== -1) { sign = ps[pi]; break; } }
+        return sign ? (parts[0] + '?' + sign) : purl;
+    } catch (e) { return ''; }
+};
+
+// ===== 量贩详情：列出内含视频 =====
+var v4PkgFn = function () {
+    var KEY = 'B77A9FF7F323B5404902102257503C2F';
+    var API = 'https://a542.cdg5u.com/api';
+    var SITE = 'https://www.v4df4.com';
+    var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+    var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
+    var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
+    var S = new Array(256), RC = [1,2,4,8,16,32,64,128,27,54], T2 = new Array(256), T3 = new Array(256);
+    for (var i0 = 0; i0 < 256; i0++) { var iv0 = i0 === 0 ? 0 : pow(i0, 254); S[i0] = iv0 ^ rot(iv0,1) ^ rot(iv0,2) ^ rot(iv0,3) ^ rot(iv0,4) ^ 99; }
+    for (var i2 = 0; i2 < 256; i2++) { T2[i2] = mul(i2,2); T3[i2] = mul(i2,3); }
+    var W = [], kb = [];
+    for (var q0 = 0; q0 < 32; q0++) kb.push(KEY.charCodeAt(q0));
+    for (var k0 = 0; k0 < 32; k0++) W[k0] = kb[k0];
+    for (var k1 = 32; k1 < 240; k1 += 4) {
+        var t = [W[k1-4], W[k1-3], W[k1-2], W[k1-1]];
+        if (k1 % 32 === 0) { var rr = [t[1],t[2],t[3],t[0]]; t = [S[rr[0]]^RC[k1/32-1], S[rr[1]], S[rr[2]], S[rr[3]]]; }
+        else if (k1 % 32 === 16) { t = [S[t[0]],S[t[1]],S[t[2]],S[t[3]]]; }
+        W[k1]=W[k1-32]^t[0]; W[k1+1]=W[k1-31]^t[1]; W[k1+2]=W[k1-30]^t[2]; W[k1+3]=W[k1-29]^t[3];
+    }
+    var encBlk = function (blk) {
+        var s = blk.slice();
+        for (var a0 = 0; a0 < 16; a0++) s[a0] ^= W[a0];
+        for (var er = 1; er <= 13; er++) {
+            for (var a1 = 0; a1 < 16; a1++) s[a1] = S[s[a1]];
+            for (var row = 1; row < 4; row++) { var rc = [s[row],s[row+4],s[row+8],s[row+12]]; for (var a2 = 0; a2 < 4; a2++) s[row+4*a2] = rc[(a2+row)%4]; }
+            for (var a3 = 0; a3 < 4; a3++) { var b0=s[4*a3],b1=s[4*a3+1],b2=s[4*a3+2],b3=s[4*a3+3];
+                s[4*a3]=T2[b0]^T3[b1]^b2^b3; s[4*a3+1]=b0^T2[b1]^T3[b2]^b3; s[4*a3+2]=b0^b1^T2[b2]^T3[b3]; s[4*a3+3]=T3[b0]^b1^b2^T2[b3]; }
+            for (var a4 = 0; a4 < 16; a4++) s[a4] ^= W[er*16+a4];
+        }
+        for (var a5 = 0; a5 < 16; a5++) s[a5] = S[s[a5]];
+        for (var row2 = 1; row2 < 4; row2++) { var rd = [s[row2],s[row2+4],s[row2+8],s[row2+12]]; for (var a6 = 0; a6 < 4; a6++) s[row2+4*a6] = rd[(a6+row2)%4]; }
+        for (var a7 = 0; a7 < 16; a7++) s[a7] ^= W[224+a7];
+        return s;
+    };
+    var b64 = function (bytes) { var T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o='';
+        for (var i=0;i<bytes.length;i+=3) { var x=bytes[i],y=bytes[i+1],z=bytes[i+2];
+            o+=T[x>>2]; o+=T[((x&3)<<4)|((y||0)>>4)]; o+=(i+1<bytes.length)?T[((y&15)<<2)|((z||0)>>6)]:'='; o+=(i+2<bytes.length)?T[z&63]:'='; }
+        return o; };
+    var utf8 = function (str) { var o=[]; for (var i=0;i<str.length;i++) { var c=str.charCodeAt(i);
+        if (c<128) o.push(c); else if (c<2048) {o.push(192|(c>>6));o.push(128|(c&63));}
+        else if (c<55296||c>57343) {o.push(224|(c>>12));o.push(128|((c>>6)&63));o.push(128|(c&63));}
+        else {var cp=65536+((c&1023)<<10)+(str.charCodeAt(++i)&1023);o.push(240|(cp>>18));o.push(128|((cp>>12)&63));o.push(128|((cp>>6)&63));o.push(128|(cp&63));} } return o; };
+    var aes = function (txt) { var bytes=utf8(String(txt)), pad=16-(bytes.length%16);
+        for (var p=0;p<pad;p++) bytes.push(pad);
+        var iv=[]; for (var q=0;q<16;q++) iv.push(KEY.charCodeAt(q));
+        var out=[], prev=iv;
+        for (var off=0;off<bytes.length;off+=16) { var blk=[]; for (var r=0;r<16;r++) blk.push(bytes[off+r]^prev[r]);
+            var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
+        return b64(out); };
+    var api = function (path, data) {
+        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
+        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
+        return j && j.code===0 ? j.data : {};
+    };
+    try {
+        var m = String(input||'').match(/\/videoPackageDet\/(\d+)/);
+        if (!m) return '';
+        var det = api('/videoPackage/getDetail', {videoPackageId: parseInt(m[1],10)});
+        var info = det.info || {};
+        var vs = info.videos || [];
+        var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
+        for (var i=0;i<vs.length;i++) { var it=vs[i];
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v1', col_type:'text_2'}); }
+        setResult(res); return '';
+    } catch (e) { return ''; }
+};
+var v4GatherFn = function () {
+    var KEY = 'B77A9FF7F323B5404902102257503C2F';
+    var API = 'https://a542.cdg5u.com/api';
+    var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
+    var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
+    var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
+    var S = new Array(256), RC = [1,2,4,8,16,32,64,128,27,54], T2 = new Array(256), T3 = new Array(256);
+    for (var i0 = 0; i0 < 256; i0++) { var iv0 = i0 === 0 ? 0 : pow(i0, 254); S[i0] = iv0 ^ rot(iv0,1) ^ rot(iv0,2) ^ rot(iv0,3) ^ rot(iv0,4) ^ 99; }
+    for (var i2 = 0; i2 < 256; i2++) { T2[i2] = mul(i2,2); T3[i2] = mul(i2,3); }
+    var W = [], kb = [];
+    for (var q0 = 0; q0 < 32; q0++) kb.push(KEY.charCodeAt(q0));
+    for (var k0 = 0; k0 < 32; k0++) W[k0] = kb[k0];
+    for (var k1 = 32; k1 < 240; k1 += 4) {
+        var t = [W[k1-4], W[k1-3], W[k1-2], W[k1-1]];
+        if (k1 % 32 === 0) { var rr = [t[1],t[2],t[3],t[0]]; t = [S[rr[0]]^RC[k1/32-1], S[rr[1]], S[rr[2]], S[rr[3]]]; }
+        else if (k1 % 32 === 16) { t = [S[t[0]],S[t[1]],S[t[2]],S[t[3]]]; }
+        W[k1]=W[k1-32]^t[0]; W[k1+1]=W[k1-31]^t[1]; W[k1+2]=W[k1-30]^t[2]; W[k1+3]=W[k1-29]^t[3];
+    }
+    var encBlk = function (blk) {
+        var s = blk.slice();
+        for (var a0 = 0; a0 < 16; a0++) s[a0] ^= W[a0];
+        for (var er = 1; er <= 13; er++) {
+            for (var a1 = 0; a1 < 16; a1++) s[a1] = S[s[a1]];
+            for (var row = 1; row < 4; row++) { var rc = [s[row],s[row+4],s[row+8],s[row+12]]; for (var a2 = 0; a2 < 4; a2++) s[row+4*a2] = rc[(a2+row)%4]; }
+            for (var a3 = 0; a3 < 4; a3++) { var b0=s[4*a3],b1=s[4*a3+1],b2=s[4*a3+2],b3=s[4*a3+3];
+                s[4*a3]=T2[b0]^T3[b1]^b2^b3; s[4*a3+1]=b0^T2[b1]^T3[b2]^b3; s[4*a3+2]=b0^b1^T2[b2]^T3[b3]; s[4*a3+3]=T3[b0]^b1^b2^T2[b3]; }
+            for (var a4 = 0; a4 < 16; a4++) s[a4] ^= W[er*16+a4];
+        }
+        for (var a5 = 0; a5 < 16; a5++) s[a5] = S[s[a5]];
+        for (var row2 = 1; row2 < 4; row2++) { var rd = [s[row2],s[row2+4],s[row2+8],s[row2+12]]; for (var a6 = 0; a6 < 4; a6++) s[row2+4*a6] = rd[(a6+row2)%4]; }
+        for (var a7 = 0; a7 < 16; a7++) s[a7] ^= W[224+a7];
+        return s;
+    };
+    var b64 = function (bytes) { var T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o='';
+        for (var i=0;i<bytes.length;i+=3) { var x=bytes[i],y=bytes[i+1],z=bytes[i+2];
+            o+=T[x>>2]; o+=T[((x&3)<<4)|((y||0)>>4)]; o+=(i+1<bytes.length)?T[((y&15)<<2)|((z||0)>>6)]:'='; o+=(i+2<bytes.length)?T[z&63]:'='; }
+        return o; };
+    var utf8 = function (str) { var o=[]; for (var i=0;i<str.length;i++) { var c=str.charCodeAt(i);
+        if (c<128) o.push(c); else if (c<2048) {o.push(192|(c>>6));o.push(128|(c&63));}
+        else if (c<55296||c>57343) {o.push(224|(c>>12));o.push(128|((c>>6)&63));o.push(128|(c&63));}
+        else {var cp=65536+((c&1023)<<10)+(str.charCodeAt(++i)&1023);o.push(240|(cp>>18));o.push(128|((cp>>12)&63));o.push(128|((cp>>6)&63));o.push(128|(cp&63));} } return o; };
+    var aes = function (txt) { var bytes=utf8(String(txt)), pad=16-(bytes.length%16);
+        for (var p=0;p<pad;p++) bytes.push(pad);
+        var iv=[]; for (var q=0;q<16;q++) iv.push(KEY.charCodeAt(q));
+        var out=[], prev=iv;
+        for (var off=0;off<bytes.length;off+=16) { var blk=[]; for (var r=0;r<16;r++) blk.push(bytes[off+r]^prev[r]);
+            var ct=encBlk(blk); for (var r2=0;r2<16;r2++) out.push(ct[r2]); prev=ct; }
+        return b64(out); };
+    var api = function (path, data) {
+        var now = Math.floor(new Date().getTime()/1000) + new Date().getTimezoneOffset()*60;
+        var body = JSON.stringify({endata: aes(JSON.stringify(data||{})), ents: aes(String(now))});
+        var j = JSON.parse(String(fetch(API+path, {headers:{'Content-Type':'application/json;charset=UTF-8;','Did':'1','source':'1','isShortChain':''},body:body,method:'POST'})));
+        return j && j.code===0 ? j.data : {};
+    };
+    try {
+        var m = String(input||'').match(/\/gather\/(\d+)/);
+        if (!m) return '';
+        var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
+        var info = det.info || {};
+        var vs = det.list || info.videos || info.list || [];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v1', col_type:'movie_1'}];
+        for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v1', col_type:'text_2'}); }
+        setResult(res); return '';
+    } catch (e) { return ''; }
+};
