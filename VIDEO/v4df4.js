@@ -6,8 +6,8 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 11;
-// ★v9：封面回退方案——不用内置 aesDecode，改手写 AES-128-ECB/PKCS5（复用请求层已有 AES 核心）
+var V4_VER = 12;
+// ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
 // ===== 纯 JS AES-256-CBC（主体环境零依赖，标准 base64 输出）=====
@@ -170,85 +170,66 @@ var v4Api = function (path, data) {
     return r || {};
 };
 
-// ===== 封面解密 v6 =====
-// ★实测：.aes 文件内容是 base64 文本(ASCII)，解一层出密文，AES-128-ECB(key=46cc793c53dc451b)
-//   再解出明文字符串 'data:image/jpeg;base64,/9j/...'，取逗号后再解一层 base64 才是 JPEG 字节。
-// 严格照 dpz.js 已验证结构：JavaImporter+importPackage+with，byte[] 用 reflect 构造，带彩色诊断块。
-var v4ImgFn = function () {
-    var T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    var dB64 = function (str) {
-        var out = [], buf = 0, bits = 0;
-        for (var i = 0; i < str.length; i++) {
-            var ch = str.charAt(i);
-            if (ch === '=') break;
-            var v = T.indexOf(ch);
-            if (v < 0) continue;
-            buf = (buf << 6) | v; bits += 6;
-            if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
-        }
-        return out;
-    };
-    // 1x1 诊断图：红=解密异常，蓝=非图片
-    var RED = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082';
-    var BLUE = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082';
-    var ji = new JavaImporter();
-    ji.importPackage(Packages.com.example.hikerview.utils);
-    ji.importPackage(Packages.javax.crypto);
-    ji.importPackage(Packages.javax.crypto.spec);
-    with (ji) {
-        var mark = function (hex) {
+// ===== 封面解密 v12：照抄 dpz.js 真机验证的 image 回调方案 =====
+// 回调契约：input(InputStream,含base64文本字节) -> 返回解密后JPEG的InputStream
+// 铁律：箭头函数 / 零外部变量 / 禁 && / Java原生Cipher / 红蓝诊断块 / 单行化由挂载处完成
+var v4ImgDecodeFn = _ => {
+    var v4Mark = v4Hex => { try { var v4Mb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 69); for (var v4Mi = 0; v4Mi < 69; v4Mi++) v4Mb[v4Mi] = parseInt(v4Hex.substr(v4Mi * 2, 2), 16); return FileUtil.toInputStream(v4Mb); } catch (v4Me) { return input; } };
+    try {
+        var v4Ji = new JavaImporter();
+        v4Ji.importPackage(Packages.com.example.hikerview.utils);
+        v4Ji.importPackage(Packages.javax.crypto);
+        v4Ji.importPackage(Packages.javax.crypto.spec);
+        with (v4Ji) {
             try {
-                var b = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, hex.length / 2);
-                for (var i = 0; i < hex.length / 2; i++) b[i] = parseInt(hex.substr(i * 2, 2), 16);
-                return FileUtil.toInputStream(b);
-            } catch (e) { return input; }
-        };
-        try {
-            var rawBytes = FileUtil.toBytes(input);
-            if (!rawBytes || rawBytes.length < 32) return mark(RED);
-            var txt = '';
-            for (var ti = 0; ti < rawBytes.length; ti++) txt += String.fromCharCode(rawBytes[ti] & 255);
-            var ct = dB64(txt);
-            if (ct.length < 32) return mark(RED);
-            var ctb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, ct.length);
-            for (var ci = 0; ci < ct.length; ci++) ctb[ci] = ct[ci];
-            var k = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
-            var ks = '46cc793c53dc451b';
-            for (var ki = 0; ki < 16; ki++) k[ki] = ks.charCodeAt(ki);
-            var cip = Cipher.getInstance('AES/ECB/PKCS5Padding');
-            cip.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, 'AES'));
-            var plainBytes = cip.doFinal(ctb);
-            var plain = '';
-            for (var pi = 0; pi < plainBytes.length; pi++) plain += String.fromCharCode(plainBytes[pi] & 255);
-            var comma = plain.indexOf(',');
-            if (comma < 0) return mark(BLUE);
-            var jpg = dB64(plain.substring(comma + 1));
-            if (jpg.length < 32) return mark(BLUE);
-            var jpgb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, jpg.length);
-            for (var ji2 = 0; ji2 < jpg.length; ji2++) jpgb[ji2] = jpg[ji2];
-            var a = jpg[0], b = jpg[1], c = jpg[2];
-            if (!(a === 255 && b === 216 && c === 255) && !(a === 137 && b === 80 && c === 78)) return mark(BLUE);
-            return FileUtil.toInputStream(jpgb);
-        } catch (e) { return mark(RED); }
-    }
+                var v4Raw = FileUtil.toBytes(input);
+                if (!v4Raw || v4Raw.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
+                var v4Txt = '';
+                for (var v4Ti = 0; v4Ti < v4Raw.length; v4Ti++) v4Txt += String.fromCharCode(v4Raw[v4Ti] & 255);
+                var v4T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+                var v4Db = function (ss) { var o = [], buf = 0, bits = 0; for (var i = 0; i < ss.length; i++) { var ch = ss.charAt(i); if (ch === '=') break; var v = v4T.indexOf(ch); if (v < 0) continue; buf = (buf << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; o.push((buf >> bits) & 255); } } return o; };
+                var v4Ct = v4Db(v4Txt);
+                if (v4Ct.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082');
+                var v4Ctb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Ct.length);
+                for (var v4Ci = 0; v4Ci < v4Ct.length; v4Ci++) v4Ctb[v4Ci] = v4Ct[v4Ci];
+                var v4Key = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 16);
+                var v4Ks = '46cc793c53dc451b';
+                for (var v4Ki = 0; v4Ki < 16; v4Ki++) v4Key[v4Ki] = v4Ks.charCodeAt(v4Ki);
+                var v4Cip = Cipher.getInstance('AES/ECB/PKCS5Padding');
+                v4Cip.init(Cipher.DECRYPT_MODE, new SecretKeySpec(v4Key, 'AES'));
+                var v4P = v4Cip.doFinal(v4Ctb);
+                var v4Plain = '';
+                for (var v4Pi = 0; v4Pi < v4P.length; v4Pi++) v4Plain += String.fromCharCode(v4P[v4Pi] & 255);
+                var v4Comma = v4Plain.indexOf(',');
+                if (v4Comma < 0) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+                var v4Jpg = v4Db(v4Plain.substring(v4Comma + 1));
+                if (v4Jpg.length < 32) return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+                var v4Jpgb = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, v4Jpg.length);
+                for (var v4Ji2 = 0; v4Ji2 < v4Jpg.length; v4Ji2++) v4Jpgb[v4Ji2] = v4Jpg[v4Ji2];
+                var v4A = v4Jpg[0] & 255, v4B = v4Jpg[1] & 255, v4C = v4Jpg[2] & 255;
+                var v4Ok = 0;
+                if (v4A === 255) { if (v4B === 216) { if (v4C === 255) v4Ok = 1; } }
+                if (v4A === 137) { if (v4B === 80) { if (v4C === 78) v4Ok = 1; } }
+                if (v4Ok === 1) return FileUtil.toInputStream(v4Jpgb);
+                return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082');
+            } catch (v4Err) { return v4Mark('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082'); }
+        }
+    } catch (v4Err2) { return input; }
+    return input;
 };
+
+// ===== 封面 v12：$(url).image(fn) 生成 @js= 解密链接，海阔异步加载时回调解密 =====
 var v4Pic = function (u) {
     var p = String(u || '');
     if (!p) return '';
-    var out = p;
-    // 缓存：首页同一封面只解一次，避免重复开销
-    if (V4_IMG_CACHE[p]) return V4_IMG_CACHE[p];
+    // cache-buster：换海阔图片缓存 key，破早期裂图缓存（dpz.js 已验证）
+    var pv = p;
+    if (pv.indexOf('?') < 0) pv = pv + '?v=12'; else pv = pv + '&v=12';
     try {
-        // 主体环境同步 fetch 拿到 base64 文本（.aes 内容纯 ASCII，UTF-8 解码无损）
-        var raw = fetch(p, {headers: {}, method: 'GET'});
-        var txt = String(raw || '').replace(/^\s+|\s+$/g, '');
-        // 只用内置 aesDecode（Java 层，快）；★撤掉 v9 的手写纯 JS ECB——单张146ms、首页20张2.7s+，会拖垮渲染
-        var builtin = '';
-        try { builtin = aesDecode('46cc793c53dc451b', txt); } catch (e) { builtin = ''; }
-        if (builtin && builtin.indexOf('data:image') === 0) out = builtin;
-    } catch (e) { out = p; }
-    V4_IMG_CACHE[p] = out;
-    return out;
+        var linked = String($(pv).image(v4ImgDecodeFn)).replace(/\s*\n\s*/g, ' ');
+        if (linked && linked.indexOf('@js=') >= 0) return linked;
+    } catch (e) {}
+    return p;
 };
 
 // ===== 卡片：列表项 -> 海阔卡片 =====
