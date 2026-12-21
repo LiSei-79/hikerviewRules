@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 15;
+var V4_VER = 16;
 // ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
@@ -217,7 +217,7 @@ var v4Pic = function (u) {
     if (!p) return '';
     // cache-buster：换海阔图片缓存 key，破早期裂图缓存（dpz.js 已验证）
     var pv = p;
-    if (pv.indexOf('?') < 0) pv = pv + '?v=15'; else pv = pv + '&v=15';
+    if (pv.indexOf('?') < 0) pv = pv + '?v=16'; else pv = pv + '&v=16';
     try {
         var linked = String($(pv).image(v4ImgDecodeFn)).replace(/\s*\n\s*/g, ' ');
         if (linked && linked.indexOf('@js=') >= 0) return linked;
@@ -281,7 +281,7 @@ var baseParse = _ => {
         for (var ti = 0; ti < tl.length; ti++) {
             var st = tl[ti]; var sid = st.id; if (!sid) continue;
             var spic = v4Pic(st.coverImgUrl || st.backgroundImgUrl || '');
-            d.push({title: String(st.name || '专题'), url: V4_SITE + '/topic/' + sid, pic_url: spic, img: spic, col_type: 'movie_3', desc: 'v15 专题 ' + String(st.description || '').slice(0,60)});
+            d.push({title: String(st.name || '专题'), url: V4_SITE + '/topic/' + sid + '/fypage', pic_url: spic, img: spic, col_type: 'movie_3', desc: 'v16 专题 ' + String(st.description || '').slice(0,60)});
         }
         setResult(d); return;
     }
@@ -291,7 +291,7 @@ var baseParse = _ => {
         var mi = (page - 1) * 20;
         for (var mk = 0; mk < mts.length; mk++) {
             var mn = mts[mk][0], mt = mts[mk][1];
-            d.push({title: mn, url: V4_SITE + '/media/' + mt, col_type: 'text_2', desc: 'v15 传媒 · 点开看视频'});
+            d.push({title: mn, url: V4_SITE + '/media/' + mt + '/fypage', col_type: 'text_2', desc: 'v16 传媒 · 点开看视频'});
         }
         setResult(d); return;
     }
@@ -319,14 +319,15 @@ var searchParse = _ => {
     setResult(d);
 };
 
-// ===== v15：二级列表页码（MY_URL 末尾 /数字，默认1）=====
+// ===== v16：二级列表页码（修复：旧版把 id 当页码，专题/传媒全错）=====
+// 双保险：①URL 显式页码段 /topic/{sid}/{page} 或 /media/{tag}/{page}（卡片带 /fypage 占位符，海阔翻页替换）
+//        ②MY_PAGE 兜底（手册：第一页1，第二页2）。绝不从 id 段取页码。
 var pageNo = function (u) {
-    var mm = String(u || '').match(/\/(\d+)(?:\?|$|\/\d*$)/);
-    var n = mm ? parseInt(mm[1], 10) : 1;
-    // 若命中了 id 段（topic/media 后第一段），再往后找页码
-    var parts = String(u || '').split('/').filter(function(x){return x && /^\d+$/.test(x);});
-    if (parts.length >= 2) n = parseInt(parts[1], 10);
-    return (n && n > 0) ? n : 1;
+    var s = String(u || '');
+    var mp = s.match(/\/(?:topic|media)\/\d+\/(\d+)(?:\?|$|\/)/);
+    if (mp) { var n1 = parseInt(mp[1], 10); if (n1 > 0) return n1; }
+    try { if (MY_PAGE && parseInt(MY_PAGE, 10) > 0) return parseInt(MY_PAGE, 10); } catch (e) {}
+    return 1;
 };
 
 // ===== 详情：影片信息 + 试看/解锁播放 =====
@@ -359,23 +360,27 @@ var secParse = _ => {
     // ===== v15：专题二级 —— /topic/{subjectId} 展开该专题视频 =====
     var tp = u.match(/\/topic\/(\d+)/);
     if (tp) {
-        var tv = v4Api('/videos/getList', {page: pageNo(u), length: 20, offset: (pageNo(u)-1)*20, orderType: 8, subjectId: parseInt(tp[1],10)});
+        var tpn = pageNo(u);
+        var tv = v4Api('/videos/getList', {page: tpn, length: 20, offset: (tpn-1)*20, orderType: 8, subjectId: parseInt(tp[1],10)});
         var tarr = tv.list || [];
-        var tout = [{title: '专题视频', desc: tarr.length + '部', col_type:'text_2'}];
+        var tout = [{title: '专题视频 · 第' + tpn + '页', desc: 'v16 page=' + tpn + ' offset=' + ((tpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + tarr.length + '部', col_type:'text_2'}];
+        if (!tarr.length) tout.push({title: '诊断：专题空', desc: 'v16 ' + (V4_DIAG || ('sid=' + tp[1] + ' page=' + tpn)), col_type:'text_2'});
         for (var tvi=0; tvi<tarr.length; tvi++) { var tvit=tarr[tvi]; if(!tvit.id) continue;
             var tpic = v4Pic(tvit.coverImgUrl || '');
-            tout.push({title: String(tvit.name||'视频'), url: $(V4_SITE+'/play/video/'+tvit.id).lazyRule(v4PlayFn), pic_url:tpic, img:tpic, desc:'v15 点开播放', col_type:'movie_3'}); }
+            tout.push({title: String(tvit.name||'视频'), url: $(V4_SITE+'/play/video/'+tvit.id).lazyRule(v4PlayFn), pic_url:tpic, img:tpic, desc:'v16 点开播放', col_type:'movie_3'}); }
         setResult(tout); return;
     }
     // ===== v15：传媒二级 —— /media/{tagId} 展开该传媒公司视频 =====
     var md = u.match(/\/media\/(\d+)/);
     if (md) {
-        var mv = v4Api('/videos/getList', {page: pageNo(u), length: 20, offset: (pageNo(u)-1)*20, typeIds:[], orderType:3, payType:[1,3,4], tagIds:[parseInt(md[1],10)], subTagIds:[], subTypeIds:[]});
+        var mpn = pageNo(u);
+        var mv = v4Api('/videos/getList', {page: mpn, length: 20, offset: (mpn-1)*20, typeIds:[], orderType:3, payType:[1,3,4], tagIds:[parseInt(md[1],10)], subTagIds:[], subTypeIds:[]});
         var marr = mv.list || [];
-        var mout = [{title: '传媒视频', desc: marr.length + '部', col_type:'text_2'}];
+        var mout = [{title: '传媒视频 · 第' + mpn + '页', desc: 'v16 page=' + mpn + ' offset=' + ((mpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + marr.length + '部', col_type:'text_2'}];
+        if (!marr.length) mout.push({title: '诊断：传媒空', desc: 'v16 ' + (V4_DIAG || ('tag=' + md[1] + ' page=' + mpn)), col_type:'text_2'});
         for (var mvi=0; mvi<marr.length; mvi++) { var mvit=marr[mvi]; if(!mvit.id) continue;
             var mpic = v4Pic(mvit.coverImgUrl || '');
-            mout.push({title: String(mvit.name||'视频'), url: $(V4_SITE+'/play/video/'+mvit.id).lazyRule(v4PlayFn), pic_url:mpic, img:mpic, desc:'v15 点开播放', col_type:'movie_3'}); }
+            mout.push({title: String(mvit.name||'视频'), url: $(V4_SITE+'/play/video/'+mvit.id).lazyRule(v4PlayFn), pic_url:mpic, img:mpic, desc:'v16 点开播放', col_type:'movie_3'}); }
         setResult(mout); return;
     }
     var im = u.match(/\/play\/video\/(\d+)/);
