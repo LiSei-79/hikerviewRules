@@ -6,7 +6,7 @@ var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
 var V4_SITE = 'https://www.v4df4.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 9;
+var V4_VER = 10;
 // ★v9：封面回退方案——不用内置 aesDecode，改手写 AES-128-ECB/PKCS5（复用请求层已有 AES 核心）
 var V4_IMG_CACHE = {};
 
@@ -236,23 +236,18 @@ var v4Pic = function (u) {
     var p = String(u || '');
     if (!p) return '';
     var out = p;
+    // 缓存：首页同一封面只解一次，避免重复开销
+    if (V4_IMG_CACHE[p]) return V4_IMG_CACHE[p];
     try {
         // 主体环境同步 fetch 拿到 base64 文本（.aes 内容纯 ASCII，UTF-8 解码无损）
         var raw = fetch(p, {headers: {}, method: 'GET'});
         var txt = String(raw || '').replace(/^\s+|\s+$/g, '');
-        try { log('[v4df4] cover fetch len=' + txt.length + ' tail=' + txt.slice(-30)); } catch (le) {}
-        // 步骤1诊断：先看内置 aesDecode 原始输出（真机行为无法本地模拟）
+        // 只用内置 aesDecode（Java 层，快）；★撤掉 v9 的手写纯 JS ECB——单张146ms、首页20张2.7s+，会拖垮渲染
         var builtin = '';
         try { builtin = aesDecode('46cc793c53dc451b', txt); } catch (e) { builtin = ''; }
-        try { log('[v4df4] aesDecode slice(0,50)=' + String(builtin).slice(0, 50)); } catch (le) {}
-        // 回退方案：手写纯 JS AES-128-ECB/PKCS5（不依赖内置 aesDecode）
-        var dec = '';
-        try { dec = v4Aes128EcbDec(txt, '46cc793c53dc451b'); } catch (e) { dec = ''; }
-        try { log('[v4df4] handECB slice(0,50)=' + String(dec).slice(0, 50)); } catch (le) {}
-        if (dec && dec.indexOf('data:image') === 0) out = dec;
-        else if (builtin && builtin.indexOf('data:image') === 0) out = builtin;
+        if (builtin && builtin.indexOf('data:image') === 0) out = builtin;
     } catch (e) { out = p; }
-    // 步骤3：暂时禁用缓存，每次重新解密，排除缓存干扰
+    V4_IMG_CACHE[p] = out;
     return out;
 };
 
@@ -308,7 +303,7 @@ var baseParse = _ => {
     var list = v4Api('/videos/getList', v4ListParam(cls, page));
     var arr = list.list || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v9 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '接口返回空'), desc: 'v10 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -325,7 +320,7 @@ var searchParse = _ => {
     var res = v4Api('/base/globalSearch', {page: page, length: 20, type: 1, key: kw, orderType: 1, orderMode: null});
     var arr = res.infos || [];
     for (var i = 0; i < arr.length; i++) d.push(v4Card(arr[i]));
-    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v9 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
+    if (!d.length) d.push({title: '诊断：' + (V4_DIAG || '搜索无结果'), desc: 'v10 ' + (V4_DIAG || '无数据'), col_type: 'text_2'});
     setResult(d);
 };
 
@@ -492,7 +487,7 @@ var v4PkgFn = function () {
         var vs = info.videos || [];
         var res = [{title: '量贩：' + String(info.name||''), url: String(input), desc: String(info.description||'').slice(0,100), col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i];
-            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v9', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: SITE+'/play/video/'+it.id, desc: 'v10', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
@@ -556,9 +551,9 @@ var v4GatherFn = function () {
         var det = api('/gather/getDetail', {gatherId: parseInt(m[1],10)});
         var info = det.info || {};
         var vs = det.list || info.videos || info.list || [];
-        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v9', col_type:'movie_1'}];
+        var res = [{title: '合集：' + String(info.name||''), url: String(input), desc: 'v10', col_type:'movie_1'}];
         for (var i=0;i<vs.length;i++) { var it=vs[i]; var id=it.id||it.videoId; if(!id) continue;
-            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v9', col_type:'text_2'}); }
+            res.push({title: String(it.name||'视频'), url: 'https://www.v4df4.com/play/video/'+id, desc: 'v10', col_type:'text_2'}); }
         setResult(res); return '';
     } catch (e) { return ''; }
 };
