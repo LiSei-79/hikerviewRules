@@ -1,12 +1,12 @@
-// v4df4.com (Fi11/含羞草) 海阔视界规则 v1
+// 4jvbf.com (含羞草) 海阔视界规则 v17（v16 仅域名变更：前端改 4jvbf.com，备域改 a542k.ykgkds.com）
 // 铁律：全文件零 const/let；lazyRule 回调零外部依赖；请求体纯JS AES-256-CBC；封面 Java AES-128-ECB
 var V4_API = 'https://a638.cyhg0.com';
-var V4_API2 = 'https://a542.cdq5u.com';
+var V4_API2 = 'https://a542k.ykgkds.com';
 var V4_DNS = 'https://223.5.5.5/dns-query';
 var V4_DIAG = '';
-var V4_SITE = 'https://www.v4df4.com';
+var V4_SITE = 'https://www.4jvbf.com';
 var V4_KEY = 'B77A9FF7F323B5404902102257503C2F';
-var V4_VER = 16;
+var V4_VER = 17;
 // ★v12：封面改 .image() 回调方案（照 dpz.js 真机验证范本）；V4_IMG_CACHE 保留但不再用于封面
 var V4_IMG_CACHE = {};
 
@@ -217,7 +217,7 @@ var v4Pic = function (u) {
     if (!p) return '';
     // cache-buster：换海阔图片缓存 key，破早期裂图缓存（dpz.js 已验证）
     var pv = p;
-    if (pv.indexOf('?') < 0) pv = pv + '?v=16'; else pv = pv + '&v=16';
+    if (pv.indexOf('?') < 0) pv = pv + '?v=17'; else pv = pv + '&v=17';
     try {
         var linked = String($(pv).image(v4ImgDecodeFn)).replace(/\s*\n\s*/g, ' ');
         if (linked && linked.indexOf('@js=') >= 0) return linked;
@@ -281,7 +281,7 @@ var baseParse = _ => {
         for (var ti = 0; ti < tl.length; ti++) {
             var st = tl[ti]; var sid = st.id; if (!sid) continue;
             var spic = v4Pic(st.coverImgUrl || st.backgroundImgUrl || '');
-            d.push({title: String(st.name || '专题'), url: V4_SITE + '/topic/' + sid + '/fypage', pic_url: spic, img: spic, col_type: 'movie_3', desc: 'v16 专题 ' + String(st.description || '').slice(0,60)});
+            d.push({title: String(st.name || '专题'), url: V4_SITE + '/topic/' + sid + '/fypage', pic_url: spic, img: spic, col_type: 'movie_3', desc: 'v17 专题 ' + String(st.description || '').slice(0,60)});
         }
         setResult(d); return;
     }
@@ -291,7 +291,7 @@ var baseParse = _ => {
         var mi = (page - 1) * 20;
         for (var mk = 0; mk < mts.length; mk++) {
             var mn = mts[mk][0], mt = mts[mk][1];
-            d.push({title: mn, url: V4_SITE + '/media/' + mt + '/fypage', col_type: 'text_2', desc: 'v16 传媒 · 点开看视频'});
+            d.push({title: mn, url: V4_SITE + '/media/' + mt + '/fypage', col_type: 'text_2', desc: 'v17 传媒 · 点开看视频'});
         }
         setResult(d); return;
     }
@@ -363,11 +363,11 @@ var secParse = _ => {
         var tpn = pageNo(u);
         var tv = v4Api('/videos/getList', {page: tpn, length: 20, offset: (tpn-1)*20, orderType: 8, subjectId: parseInt(tp[1],10)});
         var tarr = tv.list || [];
-        var tout = [{title: '专题视频 · 第' + tpn + '页', desc: 'v16 page=' + tpn + ' offset=' + ((tpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + tarr.length + '部', col_type:'text_2'}];
-        if (!tarr.length) tout.push({title: '诊断：专题空', desc: 'v16 ' + (V4_DIAG || ('sid=' + tp[1] + ' page=' + tpn)), col_type:'text_2'});
+        var tout = [{title: '专题视频 · 第' + tpn + '页', desc: 'v17 page=' + tpn + ' offset=' + ((tpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + tarr.length + '部', col_type:'text_2'}];
+        if (!tarr.length) tout.push({title: '诊断：专题空', desc: 'v17 ' + (V4_DIAG || ('sid=' + tp[1] + ' page=' + tpn)), col_type:'text_2'});
         for (var tvi=0; tvi<tarr.length; tvi++) { var tvit=tarr[tvi]; if(!tvit.id) continue;
             var tpic = v4Pic(tvit.coverImgUrl || '');
-            tout.push({title: String(tvit.name||'视频'), url: $(V4_SITE+'/play/video/'+tvit.id).lazyRule(v4PlayFn), pic_url:tpic, img:tpic, desc:'v16 点开播放', col_type:'movie_3'}); }
+            tout.push({title: String(tvit.name||'视频'), url: $(V4_SITE+'/play/video/'+tvit.id).lazyRule(v4PlayFn), pic_url:tpic, img:tpic, desc:'v17 点开播放', col_type:'movie_3'}); }
         setResult(tout); return;
     }
     // ===== v15：传媒二级 —— /media/{tagId} 展开该传媒公司视频 =====
@@ -376,11 +376,11 @@ var secParse = _ => {
         var mpn = pageNo(u);
         var mv = v4Api('/videos/getList', {page: mpn, length: 20, offset: (mpn-1)*20, typeIds:[], orderType:3, payType:[1,3,4], tagIds:[parseInt(md[1],10)], subTagIds:[], subTypeIds:[]});
         var marr = mv.list || [];
-        var mout = [{title: '传媒视频 · 第' + mpn + '页', desc: 'v16 page=' + mpn + ' offset=' + ((mpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + marr.length + '部', col_type:'text_2'}];
-        if (!marr.length) mout.push({title: '诊断：传媒空', desc: 'v16 ' + (V4_DIAG || ('tag=' + md[1] + ' page=' + mpn)), col_type:'text_2'});
+        var mout = [{title: '传媒视频 · 第' + mpn + '页', desc: 'v17 page=' + mpn + ' offset=' + ((mpn-1)*20) + ' MY_PAGE=' + (typeof MY_PAGE === 'undefined' ? '-' : MY_PAGE) + ' 本页' + marr.length + '部', col_type:'text_2'}];
+        if (!marr.length) mout.push({title: '诊断：传媒空', desc: 'v17 ' + (V4_DIAG || ('tag=' + md[1] + ' page=' + mpn)), col_type:'text_2'});
         for (var mvi=0; mvi<marr.length; mvi++) { var mvit=marr[mvi]; if(!mvit.id) continue;
             var mpic = v4Pic(mvit.coverImgUrl || '');
-            mout.push({title: String(mvit.name||'视频'), url: $(V4_SITE+'/play/video/'+mvit.id).lazyRule(v4PlayFn), pic_url:mpic, img:mpic, desc:'v16 点开播放', col_type:'movie_3'}); }
+            mout.push({title: String(mvit.name||'视频'), url: $(V4_SITE+'/play/video/'+mvit.id).lazyRule(v4PlayFn), pic_url:mpic, img:mpic, desc:'v17 点开播放', col_type:'movie_3'}); }
         setResult(mout); return;
     }
     var im = u.match(/\/play\/video\/(\d+)/);
@@ -469,7 +469,7 @@ var v4PlayFn = function () {
         var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = {endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))};
         var j = null, raw = '';
-        var hosts = [V4API, 'https://a542.cdq5u.com'];
+        var hosts = [V4API, 'https://a542k.ykgkds.com'];
         for (var hi = 0; hi < hosts.length; hi++) {
             try {
                 // 铁律：body 必须传对象（与主体环境一致），传字符串会被当 form 导致 5001
@@ -482,7 +482,7 @@ var v4PlayFn = function () {
         try { log('[v4df4] play urlNonEmpty=' + !!(j && j.data && j.data.url)); } catch (le) {}
         if (!j || j.code !== 0 || !j.data || !j.data.url) {
             var diag = 'code=' + (j ? j.code : 'null') + ',raw=' + String(raw).slice(0, 40);
-            return 'https://www.v4df4.com/play-error?d=' + encodeURIComponent(diag);
+            return 'https://www.4jvbf.com/play-error?d=' + encodeURIComponent(diag);
         }
         // 步骤2：完全照抄油猴脚本 dealVideoAddress——只保留 sign 一个参数
         var shikanVideoUrl = j.data.url;
@@ -557,7 +557,7 @@ var v4PlayDiagFn = function () {
         var now = Math.floor(new Date().getTime()/1000) - 28800;
         var body = {endata: aes(JSON.stringify({videoId: id})), ents: aes(String(now))};
         var j = null, raw = '';
-        var hosts = [V4API, 'https://a542.cdq5u.com'];
+        var hosts = [V4API, 'https://a542k.ykgkds.com'];
         for (var hi = 0; hi < hosts.length; hi++) {
             try {
                 raw = fetch(hosts[hi] + '/videos/getPreUrl', {headers: {'Content-Type':'application/json','Did':'1','source':'1','isShortChain':''}, body: body, method: 'POST'});
@@ -566,7 +566,7 @@ var v4PlayDiagFn = function () {
             if (j && j.code === 0 && j.data && j.data.url) break;
         }
         try { log('[v4diag] mode=' + mode + ' resp=' + String(raw).slice(0, 150)); } catch (le) {}
-        if (!j || j.code !== 0 || !j.data || !j.data.url) return 'https://www.v4df4.com/play-error?d=' + encodeURIComponent('code=' + (j ? j.code : 'null'));
+        if (!j || j.code !== 0 || !j.data || !j.data.url) return 'https://www.4jvbf.com/play-error?d=' + encodeURIComponent('code=' + (j ? j.code : 'null'));
         var shikanVideoUrl = j.data.url;
         var signParam = '', rSignParam = '';
         var videoParam = shikanVideoUrl.split('&');
@@ -580,7 +580,7 @@ var v4PlayDiagFn = function () {
         if (mode === 0) finalUrl = signOnly;
         else if (mode === 1) finalUrl = shikanVideoUrl;
         else if (mode === 2) finalUrl = signOnly + '&' + rSignParam;
-        else if (mode === 3) { try { finalUrl = cacheM3u8(signOnly, {headers: {'Referer': 'https://www.v4df4.com/'}}); } catch (ce) { finalUrl = signOnly; } }
+        else if (mode === 3) { try { finalUrl = cacheM3u8(signOnly, {headers: {'Referer': 'https://www.4jvbf.com/'}}); } catch (ce) { finalUrl = signOnly; } }
         try { log('[v4diag] mode=' + mode + ' final=' + finalUrl); } catch (le2) {}
         return finalUrl;
     } catch (e) { return ''; }
@@ -590,7 +590,7 @@ var v4PlayDiagFn = function () {
 var v4PkgFn = function () {
     var KEY = 'B77A9FF7F323B5404902102257503C2F';
     var API = 'https://a638.cyhg0.com';
-    var SITE = 'https://www.v4df4.com';
+    var SITE = 'https://www.4jvbf.com';
     var mul = function (a, b) { var r = 0; for (var i = 0; i < 8; i++) { if (b & 1) r ^= a; var hi = a & 128; a = (a << 1) & 255; if (hi) a ^= 27; b >>= 1; } return r & 255; };
     var rot = function (x, n) { return ((x << n) | (x >> (8 - n))) & 255; };
     var pow = function (a, n) { var r = 1; while (n) { if (n & 1) r = mul(r, a); a = mul(a, a); n >>= 1; } return r; };
